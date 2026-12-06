@@ -215,8 +215,8 @@
             <p>
               <strong>6&times; the clock</strong> plus three hardware superpowers: 16&times;16
               fixed-point <code>FMULT</code> for 3D rotation, a hardware <code>PLOT</code> unit that
-              packs pixels into 8bpp bitplanes automatically, and a <strong>512-byte I-cache</strong>
-              holding all three hot loops (<code>207 / 328 / 454&nbsp;B</code>) for <strong>6.8–8.0&nbsp;FPS</strong>.
+              packs pixels into 8bpp bitplanes automatically, and a <strong>512-byte instruction cache</strong>
+              that keeps the hot rendering loops running at full speed—pushing real hardware to <strong>6–8&nbsp;FPS</strong>.
             </p>
           </div>
         </div>
@@ -292,8 +292,8 @@
                 <canvas id="exp-stage-bayer" width="160" height="128" aria-label="Stage 4: Final SNES Mode 3 Bayer-dithered Gaussians"></canvas>
               </div>
               <p>
-                Testing <code>(op&times;gauss)&gt;&gt;8 &gt; bayer4x4</code> per pixel turns opaque writes
-                into soft volumetric shading and translucent edges.
+                Comparing each pixel's Gaussian falloff against a 4&times;4 Bayer pattern turns
+                opaque writes into soft volumetric shading and translucent edges.
               </p>
             </article>
           </div>
@@ -515,33 +515,33 @@
               <div class="icache-row">
                 <div class="icache-meta">
                   <span class="icache-name">Block 0 · Clear frame &amp; camera matrix</span>
-                  <span class="icache-bytes" id="icache-b0-val">207 / 512 B (40.4%)</span>
+                  <span class="icache-bytes" id="icache-b0-val">207 / 512 B</span>
                 </div>
                 <div class="icache-track">
                   <div class="icache-fill b0" id="icache-b0-fill" style="width: 40.4%"></div>
                 </div>
                 <div class="icache-sub">
-                  Clears the 20 KB framebuffer and 256 sort heads, copies the 4×4 Bayer table to SRAM, and builds the rotation matrix.
+                  Clears the framebuffer and sort buckets, loads the Bayer table, and builds the rotation matrix.
                 </div>
               </div>
 
               <div class="icache-row">
                 <div class="icache-meta">
                   <span class="icache-name">Block 1 · Project &amp; bucket sort</span>
-                  <span class="icache-bytes" id="icache-b1-val">328 / 512 B (64.1%)</span>
+                  <span class="icache-bytes" id="icache-b1-val">328 / 512 B</span>
                 </div>
                 <div class="icache-track">
                   <div class="icache-fill b1" id="icache-b1-fill" style="width: 64.1%"></div>
                 </div>
                 <div class="icache-sub">
-                  Streams 12-byte splats from ROM, rotates and projects them using a reciprocal Z table, and links each splat into a depth bucket.
+                  Streams splats from ROM, rotates and projects them using a reciprocal Z table, and links each splat into a depth bucket.
                 </div>
               </div>
 
               <div class="icache-row">
                 <div class="icache-meta">
                   <span class="icache-name">Block 2 · Bayer dither &amp; PLOT</span>
-                  <span class="icache-bytes" id="icache-b2-val">454 / 512 B (88.7%)</span>
+                  <span class="icache-bytes" id="icache-b2-val">454 / 512 B</span>
                 </div>
                 <div class="icache-track">
                   <div class="icache-fill b2" id="icache-b2-fill" style="width: 88.7%"></div>
@@ -561,11 +561,11 @@
             <div class="math-list">
               <div class="math-item">
                 <div class="math-item-head">
-                  <span>1. 12-byte splats</span>
-                  <span>Q2.14 + Q3.13</span>
+                  <span>1. Compact splats</span>
+                  <span>12 bytes each</span>
                 </div>
                 <code>i16 x,y,z · i16 r · u8 color · u8 opacity</code>
-                <p>All four scenes (4,808 splats) plus their 256-color palettes fit in 59.9 KB.</p>
+                <p>All four scenes and their 256-color palettes fit in ~60 KB of ROM.</p>
               </div>
               <div class="math-item">
                 <div class="math-item-head">

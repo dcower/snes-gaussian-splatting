@@ -635,8 +635,7 @@ function applyRomMetrics(rm) {
   if (ic) {
     const updateBar = (bytes, valEl, fillEl) => {
       if (!valEl || !fillEl || typeof bytes !== "number") return;
-      const pct = ((bytes / 512) * 100).toFixed(1);
-      valEl.textContent = `${bytes} / 512 B (${pct}%)`;
+      valEl.textContent = `${bytes} / 512 B`;
       fillEl.style.width = `${Math.min(100, (bytes / 512) * 100)}%`;
     };
     updateBar(ic.block0_init_cam, el.icacheB0Val, el.icacheB0Fill);
