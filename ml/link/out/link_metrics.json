@@ -1,0 +1,66 @@
+{
+  "device": "mps",
+  "viewport": {
+    "width": 160,
+    "height": 128,
+    "focal_px": 128,
+    "cam_dist_q13": 20480
+  },
+  "lut_checksums": {
+    "sin_lut_sha256": "e6ba60bf7f71eb7a",
+    "inv_z_lut_sha256": "0dd131111b1f0398",
+    "gauss_lut_bytes": 5455,
+    "gauss_lut_sha256": "5419c3686b4350ea"
+  },
+  "source_asset": "snes-superfx-3dgs/ml/assets_3d/link/link_sword_and_shield.glb",
+  "source_anim": "snes-superfx-3dgs/ml/assets_3d/link/sword_and_shield_idle_plain.glb",
+  "splats_bin": {
+    "path": "snes-superfx-3dgs/ml/link/out/link_splats.bin",
+    "bytes": 18512,
+    "sha256": "214794b6473523f6cfdab9bf28079ce4e36eb6f67ed604c186068083ddda5d2c"
+  },
+  "scene": {
+    "name": "LINK",
+    "slug": "link",
+    "bg_rgb": [
+      12,
+      18,
+      34
+    ],
+    "bg_rgb555": 4161,
+    "train_views": 48,
+    "test_views": 16,
+    "run": {
+      "num_splats_target": 1536,
+      "num_splats_exported": 1496,
+      "bytes_in_rom": 18464,
+      "kind": "isotropic_3dgs",
+      "snes_calibration": {
+        "radius_add_px": 0.0,
+        "opacity_gamma": 0.45
+      },
+      "train_sec": 193.66,
+      "fp32_test": {
+        "psnr_db": 33.484,
+        "ssim": 0.9717,
+        "mae": 0.00487
+      },
+      "ptq_snes_fixed_point_test": {
+        "psnr_db": 25.785,
+        "ssim": 0.881,
+        "mae": 0.01985
+      },
+      "qat_alpha_test": {
+        "psnr_db": 32.976,
+        "ssim": 0.9681,
+        "mae": 0.00517
+      },
+      "qat_snes_fixed_point_test": {
+        "psnr_db": 26.885,
+        "ssim": 0.8909,
+        "mae": 0.01802
+      }
+    }
+  },
+  "total_sec": 194.46
+}

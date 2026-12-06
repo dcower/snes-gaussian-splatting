@@ -1,0 +1,61 @@
+{
+  "splats_bin_sha256": "214794b6473523f6cfdab9bf28079ce4e36eb6f67ed604c186068083ddda5d2c",
+  "lut_checksums": {
+    "sin_lut_sha256": "e6ba60bf7f71eb7a",
+    "inv_z_lut_sha256": "0dd131111b1f0398",
+    "gauss_lut_bytes": 5455,
+    "gauss_lut_sha256": "5419c3686b4350ea"
+  },
+  "frames": [
+    {
+      "scene": 0,
+      "name": "LINK",
+      "yaw_idx": 0,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/link/out/ref_frames/scene0_link_y000_p000.png",
+      "raw": "snes-superfx-3dgs/ml/link/out/ref_frames/scene0_link_y000_p000.raw",
+      "fb_sha256": "7db5863b8ae8d9bbbcc1a9587b97b262fcb4dd9dd1f86503714f5726a93f7ac7",
+      "nonzero_pixels": 1880
+    },
+    {
+      "scene": 0,
+      "name": "LINK",
+      "yaw_idx": 32,
+      "pitch_idx": 12,
+      "png": "snes-superfx-3dgs/ml/link/out/ref_frames/scene0_link_y032_p012.png",
+      "raw": "snes-superfx-3dgs/ml/link/out/ref_frames/scene0_link_y032_p012.raw",
+      "fb_sha256": "7a125533d127b98c3f213c34ac616897760afd8752ebbba52d5dcab8eb98e967",
+      "nonzero_pixels": 1889
+    },
+    {
+      "scene": 0,
+      "name": "LINK",
+      "yaw_idx": 64,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/link/out/ref_frames/scene0_link_y064_p000.png",
+      "raw": "snes-superfx-3dgs/ml/link/out/ref_frames/scene0_link_y064_p000.raw",
+      "fb_sha256": "0cd2f01a4f98f9173c570eedf9ee755c381640f79bdf53152b9b358544c28f0e",
+      "nonzero_pixels": 2108
+    },
+    {
+      "scene": 0,
+      "name": "LINK",
+      "yaw_idx": 128,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/link/out/ref_frames/scene0_link_y128_p000.png",
+      "raw": "snes-superfx-3dgs/ml/link/out/ref_frames/scene0_link_y128_p000.raw",
+      "fb_sha256": "711106d530bae9adf28de70e0536ec44f9e52eadea5e6a5f933a5c26ada9b058",
+      "nonzero_pixels": 2547
+    },
+    {
+      "scene": 0,
+      "name": "LINK",
+      "yaw_idx": 192,
+      "pitch_idx": 16,
+      "png": "snes-superfx-3dgs/ml/link/out/ref_frames/scene0_link_y192_p016.png",
+      "raw": "snes-superfx-3dgs/ml/link/out/ref_frames/scene0_link_y192_p016.raw",
+      "fb_sha256": "816951fb83264399ce18fdc415b74c486577f4f76651994a626eb15d08ac8389",
+      "nonzero_pixels": 2143
+    }
+  ]
+}
