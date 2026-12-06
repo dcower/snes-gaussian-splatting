@@ -178,9 +178,11 @@ def compare_viewport(ppm_path: Path, scene: ref_render.Scene, yaw: int, pitch: i
 
 
 def main() -> None:
+    ml_splats = ML_DIR / "out" / "splats.bin"
+    default_splats = str(ml_splats) if ml_splats.exists() else str(ROM_DIR / "out" / "test_splats.bin")
     ap = argparse.ArgumentParser()
     ap.add_argument("--sfc", default=str(ROM_DIR / "out" / "snes_3dgs.sfc"))
-    ap.add_argument("--splats", default=str(ROM_DIR / "out" / "test_splats.bin"))
+    ap.add_argument("--splats", default=default_splats)
     ap.add_argument("--screenshots-dir", default=str(ROM_DIR / "out" / "screenshots"))
     ap.add_argument("--metrics-out", default=str(ROM_DIR / "out" / "rom_metrics.json"))
     args = ap.parse_args()

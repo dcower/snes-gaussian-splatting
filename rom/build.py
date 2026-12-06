@@ -111,11 +111,13 @@ def build_rom(splats_path: str, out_sfc: str) -> None:
 
 
 def main() -> None:
+    ml_splats = os.path.join(os.path.dirname(ROM_DIR), "ml", "out", "splats.bin")
+    default_splats = ml_splats if os.path.exists(ml_splats) else os.path.join(OUT_DIR, "test_splats.bin")
     ap = argparse.ArgumentParser()
     ap.add_argument(
         "--splats",
-        default=os.path.join(OUT_DIR, "test_splats.bin"),
-        help="Path to SPLATS.BIN (default: synthetic test_splats.bin)",
+        default=default_splats,
+        help="Path to SPLATS.BIN (default: ../ml/out/splats.bin if present, else out/test_splats.bin)",
     )
     ap.add_argument(
         "--out",
