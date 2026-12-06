@@ -194,6 +194,18 @@
           </p>
         </div>
 
+        <div class="arch-tabs-bar">
+          <div class="arch-tabs" role="tablist" aria-label="Architecture view">
+            <button type="button" class="arch-tab active" id="tab-arch-visual" data-arch-tab="visual" role="tab" aria-selected="true" aria-controls="arch-panel-visual">
+              Visual Pipeline
+            </button>
+            <button type="button" class="arch-tab" id="tab-arch-assembly" data-arch-tab="assembly" role="tab" aria-selected="false" aria-controls="arch-panel-assembly">
+              Inside the Assembly
+            </button>
+          </div>
+        </div>
+
+        <div class="arch-tab-panel is-active" id="arch-panel-visual" role="tabpanel" aria-labelledby="tab-arch-visual">
         <!-- Why SuperFX (GSU-2) Is Required -->
         <div class="sfx-vs-grid" aria-label="Stock SNES CPU versus SuperFX GSU-2 cartridge chip">
           <div class="sfx-vs-card">
@@ -593,6 +605,11 @@
               </div>
             </div>
           </div>
+        </div>
+        </div>
+
+        <div class="arch-tab-panel" id="arch-panel-assembly" role="tabpanel" aria-labelledby="tab-arch-assembly" hidden>
+          <div id="code-tour-root"></div>
         </div>
       </div>
     </section>

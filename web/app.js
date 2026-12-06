@@ -19,6 +19,7 @@ import {
   bgr555ToHex,
 } from "./gsu3dgs.js";
 import { createVisualExplainer } from "./explainer.js";
+import { createSnesCodeTour } from "./code_tour.js";
 
 // Fallback measured SuperFX frame rates (overridden by rom_metrics.json when available)
 const DEFAULT_HW_FPS = [
@@ -61,6 +62,7 @@ const scratch = createRenderScratch(2048, WIDTH, HEIGHT);
 const explainer = createVisualExplainer({
   onSelectScene: (idx) => selectScene(idx),
 });
+const codeTour = createSnesCodeTour(document.getElementById("code-tour-root"));
 
 const el = {
   canvas: document.getElementById("gsu-canvas"),
@@ -302,6 +304,7 @@ function selectScene(idx) {
   syncControlsUI();
   buildCgramGrid();
   renderFrameNow();
+  codeTour.setScene(state.sceneIdx);
   if (state.autoOrbit) {
     explainer.setScene(state.sceneIdx, {
       yawIdx: 0,
@@ -898,10 +901,36 @@ function setupAblationControls() {
   });
 }
 
+function setupArchTabs() {
+  const tabs = Array.from(document.querySelectorAll("[data-arch-tab]"));
+  const panelVisual = document.getElementById("arch-panel-visual");
+  const panelAsm = document.getElementById("arch-panel-assembly");
+  if (!tabs.length || !panelVisual || !panelAsm) return;
+
+  const activate = (which) => {
+    const isAsm = which === "assembly";
+    tabs.forEach((btn) => {
+      const on = btn.dataset.archTab === which;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-selected", String(on));
+    });
+    panelVisual.hidden = isAsm;
+    panelVisual.classList.toggle("is-active", !isAsm);
+    panelAsm.hidden = !isAsm;
+    panelAsm.classList.toggle("is-active", isAsm);
+    codeTour.setVisible(isAsm);
+  };
+
+  tabs.forEach((btn) => {
+    btn.addEventListener("click", () => activate(btn.dataset.archTab));
+  });
+}
+
 /* ---- Boot ---- */
 async function init() {
   setupViewportPointerControls();
   setupControls();
+  setupArchTabs();
   setupAblationControls();
   configureCanvasSize();
   syncControlsUI();
@@ -938,6 +967,7 @@ async function init() {
     syncControlsUI();
     renderFrameNow();
     explainer.setData(state.splatsFile);
+    codeTour.setData(state.splatsFile);
     el.loadingOverlay.classList.add("hidden");
     requestAnimationFrame(tick);
   } catch (err) {
