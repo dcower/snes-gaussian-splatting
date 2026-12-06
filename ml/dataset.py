@@ -2,18 +2,21 @@
 Multi-view 3D scene dataset generator for SUPER FX^2: 2026 RELICS
 (SNES SuperFX 3D Gaussian Splatting).
 
-Renders two unmistakable, hilariously anachronistic 2020s 3D specimens from
-64 orbit camera views (48 train + 16 held-out test) via vectorized PyTorch SDF
+Renders two unmistakable, sculptural 2024-2026 3D specimens from 64 orbit
+camera views (48 train + 16 held-out test) via vectorized PyTorch SDF
 raymarching, matching SPEC.md v1 camera geometry:
   - 160x128 resolution, focal_px = 128, cam_dist = 2.5
   - Camera space: v = R @ p_world + (0, 0, +2.5), R = Rx(pitch) @ Ry(yaw)
-  - Parallel multi-core CPU rendering (~12-15s/scene, immune to GPU contention)
+  - Parallel multi-core CPU rendering (~35s/scene, immune to GPU contention)
   - Also extracts multi-view 3D surface point clouds + colors for SfM-like init.
 
 Specimens:
-  0: "CYBERTRUCK" - Angular stainless-steel wedge pickup, dark glass canopy,
-                    rugged black wheel arches & off-road wheels, glowing
-                    white/cyan front LED lightbar, glowing red rear lightbar.
+  0: "VISION PRO" - Apple Vision Pro spatial headset: curved obsidian front
+                    glass visor with iridescent cyan/violet EyeSight shimmer,
+                    sculpted nose-bridge arch, brushed silver aluminum chassis
+                    & Digital Crown, soft-grey light-seal cushion, white audio
+                    straps with coral tabs, and ribbed heather-grey & warm
+                    coral-orange Solo Knit Band wrapping around the back.
   1: "ICED BOBA"  - Layered iced matcha & milk tea boba cup with dark glossy
                     tapioca pearls, brown-sugar caramel swirl, creamy oat milk,
                     vibrant matcha layer, frosted dome lid & chunky pink straw.
@@ -79,22 +82,12 @@ def sd_cylinder_y(p: torch.Tensor, c: Tuple[float, float, float], r: float, half
     )
 
 
-def sd_cylinder_x(p: torch.Tensor, c: Tuple[float, float, float], r: float, half_w: float) -> torch.Tensor:
-    q = p - p.new_tensor(c)
-    dyz = torch.sqrt(q[..., 1] ** 2 + q[..., 2] ** 2 + 1e-12) - r
-    dx = torch.abs(q[..., 0]) - half_w
-    return torch.minimum(torch.maximum(dyz, dx), torch.zeros_like(dyz)) + torch.sqrt(
-        torch.clamp(dyz, min=0.0) ** 2 + torch.clamp(dx, min=0.0) ** 2 + 1e-12
-    )
-
-
 def sd_capped_cone_y(p: torch.Tensor, y0: float, y1: float, r0: float, r1: float) -> torch.Tensor:
     """Frustum / tapered cup along Y from y0 (radius r0) to y1 (radius r1)."""
     q_r = torch.sqrt(p[..., 0] ** 2 + p[..., 2] ** 2 + 1e-12)
     h = (y1 - y0) * 0.5
     ym = (y0 + y1) * 0.5
     py = p[..., 1] - ym
-    # Exact 2D trapezoid distance in (r, y)
     k1r, k1y = r1, h
     k2r, k2y = r1 - r0, 2.0 * h
     ca_r = q_r - torch.minimum(q_r, torch.where(py < 0.0, p.new_tensor(r0), p.new_tensor(r1)))
@@ -117,6 +110,11 @@ def sd_box(p: torch.Tensor, c: Tuple[float, float, float], b: Tuple[float, float
     return torch.linalg.norm(torch.clamp(q, min=0.0), dim=-1) + torch.clamp(q.max(dim=-1).values, max=0.0)
 
 
+def smin(a: torch.Tensor, b: torch.Tensor, k: float) -> torch.Tensor:
+    h = torch.clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0)
+    return b * (1.0 - h) + a * h - k * h * (1.0 - h)
+
+
 def rotate_xz(p: torch.Tensor, angle_rad: float) -> torch.Tensor:
     c = math.cos(angle_rad)
     s = math.sin(angle_rad)
@@ -134,147 +132,177 @@ def rotate_yz(p: torch.Tensor, angle_rad: float) -> torch.Tensor:
 
 
 # ---------------------------------------------------------------------------
-# Specimen 0: CYBERTRUCK (Angular Stainless-Steel 2026 Relic on CES Plinth)
+# Specimen 0: VISION PRO (Sculptural Spatial Computing Headset on CES Plinth)
 # ---------------------------------------------------------------------------
 
-def eval_cybertruck(p: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+def eval_vision_pro(p: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """
     Returns (sdf, base_color [...,3], spec_strength [...]).
-    Posed at a ~34 deg showroom hero angle + 8 deg pitch so even yaw=0, pitch=0
-    reveals the iconic triangular wedge roofline, glowing front LED lightbar,
-    dark glass greenhouse, and chunky off-road wheels!
+    Posed at a sleek ~22 deg showroom 3/4 hero yaw on a museum pedestal stand
+    so front, 3/4, side, and back views all look unmistakably like Apple Vision Pro!
     """
-    # Gentle museum plinth under the vehicle (rotates with vehicle as turntable)
-    p_rot = rotate_xz(p, 0.58)  # ~33 deg 3/4 hero showroom pose
-    px = p_rot[..., 0]
-    py = p_rot[..., 1]
-    pz = p_rot[..., 2]
+    # Rotate headset gently (~22 deg) around Y for an Apple-Store hero angle at yaw=0
+    p_rot = rotate_xz(p, 0.38)
+    # Slight upward gaze (~5 deg) on pedestal
+    p_hs = rotate_yz(p_rot - p.new_tensor([0.0, 0.12, 0.0]), -0.07)
+
+    px = p_hs[..., 0]
+    py = p_hs[..., 1]
+    pz = p_hs[..., 2]
     ax = torch.abs(px)
     p_sym = torch.stack([ax, py, pz], dim=-1)
 
-    # 1. Sleek dark museum turntable plinth + electric-cyan trim ring
-    d_plinth = sd_cylinder_y(p_rot, (0.0, -0.46, 0.0), 0.78, 0.055) - 0.012
-    d_plinth_ring = sd_torus_y(p_rot, (0.0, -0.405, 0.0), 0.78, 0.014)
+    # 1. Sleek dark museum turntable plinth + luminous cyan-violet trim ring + brushed riser
+    d_plinth = sd_cylinder_y(p_rot, (0.0, -0.60, 0.04), 0.56, 0.055) - 0.012
+    d_plinth_ring = sd_torus_y(p_rot, (0.0, -0.545, 0.04), 0.56, 0.015)
+    d_riser = sd_capsule(p_rot, (0.0, -0.54, 0.04), (0.0, -0.10, -0.04), 0.052, 0.036)
+    d_cradle = sd_ellipsoid(p_rot, (0.0, -0.10, -0.04), (0.14, 0.035, 0.12))
+    d_stand = smin(d_riser, d_cradle, 0.03)
 
-    # 2. Iconic Cybertruck angular triangular-wedge exoskeleton body!
-    # Length along Z: front bumper z = -0.82 to rear tailgate z = +0.80
-    # Width along X: half-width tapers slightly inward toward top roof peak
-    # Roof profile y_roof(z): sharp peak at (z = -0.10, y = +0.34)
-    #   Front windshield/hood slope: from (z=-0.82, y=-0.03) up to (z=-0.10, y=+0.34)
-    #   Rear fastback tonneau slope: from (z=-0.10, y=+0.34) down to (z=+0.80, y=+0.12)
-    y_front_slope = -0.03 + (0.34 - (-0.03)) * (pz - (-0.82)) / (-0.10 - (-0.82))
-    y_rear_slope = 0.34 + (0.12 - 0.34) * (pz - (-0.10)) / (0.80 - (-0.10))
-    y_roof = torch.minimum(y_front_slope, y_rear_slope)
+    # Cylindrical coordinates around the headset wrap center (0, 0, +0.20)
+    # Front visor faces -Z -> phi = 0 at (x=0, z < 0.20)
+    zc = 0.20
+    dz_f = zc - pz
+    r_cyl = torch.sqrt(px * px + dz_f * dz_f + 1e-12)
+    phi = torch.atan2(px, dz_f)  # 0 at dead front, +-pi/2 at left/right sides, +-pi at back
+    aphi = torch.abs(phi)
 
-    # Slight inward tumblehome (wider at beltline y=-0.02, narrower at roof peak y=+0.34)
-    half_w = 0.34 - 0.13 * torch.clamp((py + 0.04) / 0.38, 0.0, 1.0)
-    # Slightly tucked front nose and rear bumper corners
-    nose_taper = 1.0 - 0.14 * torch.clamp((-pz - 0.56) / 0.28, 0.0, 1.0)
-    half_w = half_w * nose_taper
+    # Iconic ski-goggle vertical contour with sculpted nose-bridge cutout at phi=0!
+    nose_arch = 0.125 * torch.exp(-((phi / 0.24) ** 2))
+    # Gentle brow dip at center + rounded outer cheek lobes
+    brow_curve = 0.020 * torch.exp(-((phi / 0.30) ** 2))
+    y_top = 0.215 - brow_curve - 0.035 * torch.clamp((aphi - 0.65) / 0.45, 0.0, 1.0)
+    y_bot = -0.205 + nose_arch + 0.035 * torch.clamp((aphi - 0.65) / 0.45, 0.0, 1.0)
+    y_mid = 0.5 * (y_top + y_bot)
+    y_half = torch.clamp(0.5 * (y_top - y_bot), min=0.05)
 
-    # Construct clean convex-polyhedral wedge SDF (half-space intersection)
-    d_x = ax - half_w
-    d_z_front = -0.82 - pz
-    d_z_rear = pz - 0.80
-    d_y_bot = -0.20 - py
-    # Normal-scaled roof planes for accurate SDF distance
-    d_roof_f = (py - y_front_slope) * 0.888  # cos(atan(0.37/0.72))
-    d_roof_r = (py - y_rear_slope) * 0.971   # cos(atan(0.22/0.90))
-    # Slight lower bumper bevel front & rear
-    d_front_bevel = (-0.74 - pz - 0.35 * (py + 0.16)) * 0.94
-    d_body = torch.maximum(
-        torch.maximum(d_x, torch.maximum(d_z_front, d_z_rear)),
-        torch.maximum(torch.maximum(d_y_bot, d_front_bevel), torch.maximum(d_roof_f, d_roof_r)),
-    ) - 0.008
+    # Helper: smooth rounded curved shell between [r_in, r_out] and |phi| <= phi_max
+    def sd_curved_shell(r_in: float, r_out: float, phi_max: float, y_scale: float, round_r: float) -> torch.Tensor:
+        r_mid = 0.5 * (r_in + r_out)
+        r_half = 0.5 * (r_out - r_in)
+        dr = torch.abs(r_cyl - r_mid) - r_half
+        dphi = (aphi - phi_max) * r_mid
+        dy = torch.abs(py - y_mid) - (y_half * y_scale)
+        # 3D rounded box in (dr, dphi, dy)
+        q_pos = torch.sqrt(
+            torch.clamp(dr, min=0.0) ** 2
+            + torch.clamp(dphi, min=0.0) ** 2
+            + torch.clamp(dy, min=0.0) ** 2
+            + 1e-12
+        )
+        q_neg = torch.clamp(torch.maximum(dr, torch.maximum(dphi, dy)), max=0.0)
+        return q_pos + q_neg - round_r
 
-    # Subtract crisp wheel wells from lower body
-    d_well_f = sd_cylinder_x(p_sym, (0.31, -0.22, -0.47), 0.195, 0.12)
-    d_well_r = sd_cylinder_x(p_sym, (0.31, -0.22, 0.47), 0.195, 0.12)
-    d_body = torch.maximum(d_body, -torch.minimum(d_well_f, d_well_r))
+    # 2. Curved Glossy Obsidian Front Glass Visor (laminated glass shell at r=0.58..0.64)
+    d_glass = sd_curved_shell(r_in=0.585, r_out=0.635, phi_max=0.80, y_scale=0.96, round_r=0.048)
 
-    # 3. Rugged black trapezoidal wheel-arch fenders & lower rocker trim
-    d_arch_f = sd_box(p_sym, (0.33, -0.11, -0.47), (0.045, 0.11, 0.21))
-    d_arch_r = sd_box(p_sym, (0.33, -0.11, 0.47), (0.045, 0.11, 0.21))
-    d_arch_cut_f = sd_cylinder_x(p_sym, (0.33, -0.22, -0.47), 0.185, 0.12)
-    d_arch_cut_r = sd_cylinder_x(p_sym, (0.33, -0.22, 0.47), 0.185, 0.12)
-    d_fenders = torch.minimum(
-        torch.maximum(d_arch_f, -d_arch_cut_f),
-        torch.maximum(d_arch_r, -d_arch_cut_r),
+    # 3. Brushed Silver Aluminum Chassis Enclosure (just behind glass, slightly wider/taller bevel)
+    d_alum = sd_curved_shell(r_in=0.515, r_out=0.595, phi_max=0.84, y_scale=1.00, round_r=0.045)
+
+    # Digital Crown dial (top-right) & Capture Button (top-left) on upper aluminum rim!
+    # At phi = +-0.58, r = 0.56: x = +-0.307, z = 0.20 - 0.468 = -0.268, y = +0.24
+    d_crown = sd_cylinder_y(p_hs, (0.31, 0.245, -0.26), 0.046, 0.028) - 0.006
+    d_cap_btn = sd_ellipsoid(p_hs, (-0.31, 0.240, -0.26), (0.048, 0.022, 0.028))
+    d_alum = torch.minimum(d_alum, torch.minimum(d_crown, d_cap_btn))
+
+    # 4. Sculpted Soft Heather-Grey Light Seal Cushion (behind aluminum, cradling the face)
+    d_seal = sd_curved_shell(r_in=0.395, r_out=0.525, phi_max=0.86, y_scale=0.94, round_r=0.042)
+
+    # 5. Clean White Ceramic Audio Straps sweeping cleanly back from both sides of the aluminum frame
+    # From side of aluminum (x=+-0.46, y=0.01, z=-0.16) back to (x=+-0.46, y=0.02, z=+0.24)
+    d_strap_side = sd_capsule(p_sym, (0.45, 0.01, -0.17), (0.455, 0.02, 0.23), 0.056, 0.052)
+    # Flatten straps slightly horizontally so they look sleek & blade-like
+    d_strap_pod = sd_ellipsoid(p_sym, (0.465, 0.015, 0.04), (0.042, 0.068, 0.145))
+    d_audio_straps = smin(d_strap_side, d_strap_pod, 0.03)
+
+    # Signature warm coral-orange strap release tabs connecting audio straps to Solo Knit Band!
+    d_coral_tab = sd_ellipsoid(p_sym, (0.452, 0.02, 0.235), (0.045, 0.062, 0.045))
+
+    # 6. Iconic Ribbed Knit Solo Loop Headband wrapping smoothly around the back (+Z)!
+    # Centered at (0, 0.02, +0.20), radius ~0.455, sweeping across the back half (|phi| >= 1.48)
+    # In polar angle from +Z (back): phi_back = atan2(px, pz - 0.20), |phi_back| <= 1.62
+    dz_b = pz - 0.20
+    r_band = torch.sqrt(px * px + dz_b * dz_b + 1e-12)
+    phi_back = torch.atan2(px, dz_b)
+    aphi_b = torch.abs(phi_back)
+    # Wider plush rear pad (half-height 0.14 at back center, tapering to 0.068 at side connectors)
+    band_half_h = 0.072 + 0.072 * torch.exp(-((phi_back / 0.85) ** 2))
+    dr_b = torch.abs(r_band - 0.455) - 0.032
+    dphi_b = (aphi_b - 1.56) * 0.455
+    dy_b = torch.abs(py - 0.025) - band_half_h
+    d_knit = (
+        torch.sqrt(
+            torch.clamp(dr_b, min=0.0) ** 2
+            + torch.clamp(dphi_b, min=0.0) ** 2
+            + torch.clamp(dy_b, min=0.0) ** 2
+            + 1e-12
+        )
+        + torch.clamp(torch.maximum(dr_b, torch.maximum(dphi_b, dy_b)), max=0.0)
+        - 0.018
     )
-    d_bumper_f = sd_box(p_rot, (0.0, -0.185, -0.80), (0.31, 0.048, 0.045))
-    d_bumper_r = sd_box(p_rot, (0.0, -0.175, 0.78), (0.33, 0.055, 0.045))
-    d_rocker = sd_box(p_sym, (0.33, -0.20, 0.0), (0.032, 0.032, 0.27))
-    d_trim = torch.minimum(torch.minimum(d_fenders, d_rocker), torch.minimum(d_bumper_f, d_bumper_r))
 
-    # 4. Chunky off-road tires + dark hexagonal aero wheel covers
-    d_tire_f = sd_cylinder_x(p_sym, (0.31, -0.23, -0.47), 0.165, 0.072) - 0.012
-    d_tire_r = sd_cylinder_x(p_sym, (0.31, -0.23, 0.47), 0.165, 0.072) - 0.012
-    d_tires = torch.minimum(d_tire_f, d_tire_r)
+    # Sculpted silver Fit Dial knob on the right rear of the Solo Knit Band
+    d_fit_dial = sd_sphere(p_hs, (0.43, 0.025, 0.43), 0.050)
 
-    d_rim_f = sd_cylinder_x(p_sym, (0.355, -0.23, -0.47), 0.092, 0.048)
-    d_rim_r = sd_cylinder_x(p_sym, (0.355, -0.23, 0.47), 0.092, 0.048)
-    d_rims = torch.minimum(d_rim_f, d_rim_r)
+    # ---- Rich PBR-style Material & Iridescent EyeSight Shading ----
+    # Front Glass: deep glossy obsidian with luminous EyeSight cyan/violet aurora shimmer!
+    col_obsidian = p.new_tensor([0.05, 0.07, 0.13])
+    col_cyan = p.new_tensor([0.14, 0.86, 1.00])
+    col_violet = p.new_tensor([0.58, 0.34, 1.00])
+    col_magenta = p.new_tensor([0.92, 0.36, 0.78])
 
-    # 5. ICONIC FULL-WIDTH GLOWING WHITE/CYAN FRONT LED LIGHTBAR!
-    d_front_bar = sd_box(p_rot, (0.0, -0.045, -0.825), (0.295, 0.024, 0.018))
+    # Soft EyeSight dual-eye iridescent glow pools + sweeping top glass horizon sheen
+    eye_l = torch.exp(-(((phi + 0.30) / 0.22) ** 2 + ((py - 0.02) / 0.11) ** 2))
+    eye_r = torch.exp(-(((phi - 0.30) / 0.22) ** 2 + ((py - 0.02) / 0.11) ** 2))
+    eyesight = torch.clamp(eye_l + eye_r, 0.0, 1.0)
+    # Sweeping iridescent diagonal sheen across the curved front glass
+    sheen_band = torch.exp(-(((py - 0.07 - 0.10 * torch.sin(phi * 2.2)) / 0.085) ** 2)) * torch.sigmoid((0.76 - aphi) * 14.0)
+    irid_t = torch.sigmoid(phi * 2.4)
+    irid_col = col_cyan * (1.0 - irid_t.unsqueeze(-1)) + col_violet * irid_t.unsqueeze(-1)
+    # Subtle warm magenta rim glint near outer curve
+    rim_m = torch.sigmoid((aphi - 0.48) * 12.0) * torch.sigmoid((0.80 - aphi) * 12.0)
 
-    # 6. ICONIC FULL-WIDTH GLOWING CRIMSON-RED REAR TAIL LIGHTBAR!
-    d_rear_bar = sd_box(p_rot, (0.0, 0.085, 0.805), (0.315, 0.024, 0.018))
+    col_glass = (
+        col_obsidian
+        + irid_col * (0.58 * eyesight + 0.34 * sheen_band).unsqueeze(-1)
+        + col_magenta * (0.20 * rim_m * sheen_band).unsqueeze(-1)
+    ).clamp(0.0, 1.0)
 
-    # Surface shading on the stainless-steel body + dark glass greenhouse + tonneau cover!
-    # Brushed stainless steel: brighter silver on upper hood/roof, crisp cooler steel on flat doors
-    col_steel_bright = p.new_tensor([0.84, 0.88, 0.93])
-    col_steel_side = p.new_tensor([0.62, 0.68, 0.76])
-    col_glass = p.new_tensor([0.07, 0.11, 0.18])
-    col_tonneau = p.new_tensor([0.13, 0.15, 0.19])
+    # Ribbed Knit Solo Loop Band: iconic heather-grey/cream ribbed weave + warm coral-orange inner trim!
+    rib_wave = 0.5 + 0.5 * torch.sin(phi_back * 26.0)
+    col_knit_hi = p.new_tensor([0.86, 0.85, 0.83])   # bright cream-grey knit ridge
+    col_knit_lo = p.new_tensor([0.62, 0.63, 0.67])   # deeper heather-grey knit valley
+    col_coral = p.new_tensor([0.98, 0.42, 0.20])     # Apple Vision Pro signature warm coral-orange!
+    col_knit = col_knit_lo * (1.0 - rib_wave.unsqueeze(-1)) + col_knit_hi * rib_wave.unsqueeze(-1)
+    # Warm coral-orange top/bottom accent piping + subtle coral inner-face lining!
+    edge_trim = torch.sigmoid((torch.abs(py - 0.025) - (band_half_h - 0.018)) * 90.0)
+    inner_face = torch.sigmoid((0.448 - r_band) * 70.0)
+    coral_w = torch.clamp(0.85 * edge_trim + 0.70 * inner_face, 0.0, 0.95)
+    col_knit = col_knit * (1.0 - coral_w.unsqueeze(-1)) + col_coral * coral_w.unsqueeze(-1)
 
-    # Top crease transition (sharp Cybertruck beltline crease at y = +0.02 + 0.07*pz)
-    belt_y = 0.01 + 0.065 * pz
-    above_belt = torch.sigmoid((py - belt_y) * 55.0)
-    col_body = col_steel_side * (1.0 - above_belt.unsqueeze(-1)) + col_steel_bright * above_belt.unsqueeze(-1)
+    # Light seal cushion: soft woven dove-grey with subtle depth shading
+    seal_tex = 0.03 * torch.sin(phi * 30.0) * torch.cos(py * 30.0)
+    col_seal = (p.new_tensor([0.52, 0.55, 0.61]) + seal_tex.unsqueeze(-1)).clamp(0.0, 1.0)
 
-    # Dark glass windshield (front upper slope between z=-0.52 and z=-0.10)
-    ws_mask = (
-        torch.sigmoid((pz + 0.50) * 45.0)
-        * torch.sigmoid((-0.09 - pz) * 45.0)
-        * torch.sigmoid((py - (y_front_slope - 0.05)) * 55.0)
-        * torch.sigmoid((half_w - 0.04 - ax) * 55.0)
-    )
-    # Dark triangular side windows (between z=-0.42 and z=+0.26, above beltline, below roof)
-    side_win_mask = (
-        torch.sigmoid((pz + 0.36) * 45.0)
-        * torch.sigmoid((0.24 - pz) * 45.0)
-        * torch.sigmoid((py - (belt_y + 0.03)) * 55.0)
-        * torch.sigmoid((y_roof - 0.045 - py) * 55.0)
-        * torch.sigmoid((ax - (half_w - 0.05)) * 55.0)
-    )
-    # Dark slatted rear tonneau vault cover (z in [+0.24, +0.76] on upper rear slope)
-    tonneau_mask = (
-        torch.sigmoid((pz - 0.25) * 45.0)
-        * torch.sigmoid((0.77 - pz) * 45.0)
-        * torch.sigmoid((py - (y_rear_slope - 0.045)) * 55.0)
-        * torch.sigmoid((half_w - 0.05 - ax) * 55.0)
-    )
-    glass_m = torch.clamp(ws_mask + side_win_mask, 0.0, 1.0)
-    col_body = col_body * (1.0 - glass_m.unsqueeze(-1)) + col_glass * glass_m.unsqueeze(-1)
-    col_body = col_body * (1.0 - tonneau_mask.unsqueeze(-1)) + col_tonneau * tonneau_mask.unsqueeze(-1)
+    # Material union
+    d = d_glass
+    col = col_glass
+    spec = torch.full_like(d, 0.96)
 
-    # Subtle door-seam lines for authentic brushed steel panels
-    seam = torch.exp(-((pz + 0.02) / 0.012) ** 2) * (1.0 - above_belt)
-    col_body = col_body * (1.0 - 0.25 * seam.unsqueeze(-1))
-
-    d = d_body
-    col = col_body
-    spec = torch.where(glass_m > 0.5, torch.full_like(d, 0.95), torch.full_like(d, 0.72))
+    # Plinth cyan-violet ring
+    plinth_t = torch.sigmoid(p_rot[..., 0] * 2.5)
+    col_ring = col_cyan * (1.0 - plinth_t.unsqueeze(-1)) + col_violet * plinth_t.unsqueeze(-1)
 
     parts = [
-        (d_plinth, p.new_tensor([0.14, 0.19, 0.32]).expand_as(p), 0.30),
-        (d_plinth_ring, p.new_tensor([0.16, 0.82, 1.00]).expand_as(p), 1.00),
-        (d_trim, p.new_tensor([0.11, 0.12, 0.15]).expand_as(p), 0.20),
-        (d_tires, p.new_tensor([0.08, 0.09, 0.11]).expand_as(p), 0.15),
-        (d_rims, p.new_tensor([0.46, 0.52, 0.60]).expand_as(p), 0.70),
-        (d_front_bar, p.new_tensor([0.88, 0.98, 1.00]).expand_as(p), 1.00),
-        (d_rear_bar, p.new_tensor([1.00, 0.14, 0.18]).expand_as(p), 1.00),
+        (d_plinth, p.new_tensor([0.14, 0.18, 0.30]).expand_as(p), 0.30),
+        (d_plinth_ring, col_ring, 1.00),
+        (d_stand, p.new_tensor([0.74, 0.78, 0.85]).expand_as(p), 0.78),
+        (d_alum, p.new_tensor([0.85, 0.88, 0.93]).expand_as(p), 0.85),
+        (d_seal, col_seal, 0.16),
+        (d_audio_straps, p.new_tensor([0.92, 0.93, 0.95]).expand_as(p), 0.50),
+        (d_coral_tab, col_coral.expand_as(p), 0.45),
+        (d_knit, col_knit, 0.14),
+        (d_fit_dial, p.new_tensor([0.88, 0.90, 0.94]).expand_as(p), 0.85),
     ]
     for dp, cp, sp_val in parts:
         m = dp < d
@@ -299,26 +327,18 @@ def eval_iced_boba(p: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.T
     py = p[..., 1]
     pz = p[..., 2]
 
-    # 1. Matching museum turntable coaster plinth
     d_plinth = sd_cylinder_y(p, (0.0, -0.74, 0.0), 0.44, 0.055) - 0.012
     d_plinth_ring = sd_torus_y(p, (0.0, -0.685, 0.0), 0.44, 0.014)
 
-    # 2. Tapered clear boba cup filled with layered iced matcha / oat milk / brown sugar
     d_cup = sd_capped_cone_y(p, -0.67, 0.24, 0.265, 0.365) - 0.012
-    # Crisp rolled plastic rim at top of cup
     d_rim = sd_torus_y(p, (0.0, 0.245, 0.0), 0.375, 0.024)
 
-    # 3. Translucent frosted domed boba lid (hemisphere with straw hole opening)
     d_dome_sph = sd_sphere(p, (0.0, 0.245, 0.0), 0.365)
     d_dome = torch.maximum(d_dome_sph, 0.245 - py)
 
-    # 4. Iconic bright chunky coral-pink boba straw tilted jauntily (+X/+Z)!
     d_straw = sd_capsule(p, (-0.06, 0.18, -0.02), (0.14, 0.84, -0.05), 0.056, 0.056)
-    # Dark inner straw hole at very top tip
     d_straw_tip = sd_sphere(p, (0.145, 0.855, -0.052), 0.044)
 
-    # 5. Glossy dark tapioca boba pearls peeking right along the lower cup wall!
-    # Arrange two staggered rings of plump dark pearls at y = -0.58 and y = -0.45
     d_pearls = torch.full_like(d_cup, 1e3)
     for ring_y, ring_r, count, phase in (
         (-0.57, 0.255, 10, 0.0),
@@ -331,37 +351,31 @@ def eval_iced_boba(p: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.T
             dp_k = sd_sphere(p, (cx, ring_y, cz), 0.068)
             d_pearls = torch.minimum(d_pearls, dp_k)
 
-    # Layered drink colors (organic tiger-stripe caramel -> creamy oat milk -> vibrant matcha!)
     theta = torch.atan2(pz, px)
     wave1 = 0.045 * torch.sin(theta * 3.0 + py * 7.0) + 0.025 * torch.cos(theta * 5.0 - py * 5.0)
     wave2 = 0.035 * torch.sin(theta * 4.0 - py * 6.0)
 
-    col_caramel = p.new_tensor([0.62, 0.30, 0.09])   # rich brown-sugar syrup
-    col_milk = p.new_tensor([0.97, 0.92, 0.82])      # creamy oat milk
-    col_matcha = p.new_tensor([0.28, 0.76, 0.26])    # vibrant ceremonial matcha green
-    col_matcha_hi = p.new_tensor([0.52, 0.88, 0.42]) # bright frosty matcha top / ice glint
+    col_caramel = p.new_tensor([0.62, 0.30, 0.09])
+    col_milk = p.new_tensor([0.97, 0.92, 0.82])
+    col_matcha = p.new_tensor([0.28, 0.76, 0.26])
+    col_matcha_hi = p.new_tensor([0.52, 0.88, 0.42])
 
-    # Smooth vertical layer transitions with organic marbling swirl
     m_milk = torch.sigmoid((py - (-0.36 + wave1)) * 22.0)
     m_matcha = torch.sigmoid((py - (-0.04 + wave2)) * 24.0)
-    # Brown-sugar tiger drips clinging to the inner cup wall in the milk zone
     drip = torch.sigmoid((torch.sin(theta * 6.0 + py * 10.0) - 0.55) * 14.0) * (1.0 - m_matcha) * m_milk
     col_drink = col_caramel * (1.0 - m_milk.unsqueeze(-1)) + col_milk * m_milk.unsqueeze(-1)
     col_drink = col_drink * (1.0 - 0.55 * drip.unsqueeze(-1)) + col_caramel * (0.55 * drip.unsqueeze(-1))
     col_drink = col_drink * (1.0 - m_matcha.unsqueeze(-1)) + col_matcha * m_matcha.unsqueeze(-1)
 
-    # Frosty ice-cube highlights near top of matcha layer
     ice_glint = (
         torch.sigmoid((py - 0.06) * 28.0)
         * torch.sigmoid((torch.cos(theta * 4.0 + 0.6) - 0.25) * 12.0)
     )
     col_drink = col_drink * (1.0 - 0.55 * ice_glint.unsqueeze(-1)) + col_matcha_hi * (0.55 * ice_glint.unsqueeze(-1))
 
-    # Frosted translucent dome lid (cool creamy-mint reflection + glossy white sheen)
     dome_g = torch.clamp((py - 0.24) / 0.35, 0.0, 1.0)
     col_dome = p.new_tensor([0.82, 0.93, 0.86]) * (1.0 - dome_g.unsqueeze(-1)) + p.new_tensor([0.96, 0.99, 1.00]) * dome_g.unsqueeze(-1)
 
-    # Bright coral-pink striped boba straw
     straw_stripe = torch.sigmoid((torch.sin(py * 42.0 + px * 15.0) - 0.2) * 18.0)
     col_straw = p.new_tensor([1.00, 0.26, 0.50]) * (1.0 - 0.35 * straw_stripe.unsqueeze(-1)) + p.new_tensor([1.00, 0.68, 0.78]) * (0.35 * straw_stripe.unsqueeze(-1))
 
@@ -397,10 +411,10 @@ class SceneSpec:
 
 SCENES: List[SceneSpec] = [
     SceneSpec(
-        name="CYBERTRUCK",
-        slug="cybertruck",
+        name="VISION PRO",
+        slug="vision_pro",
         bg_rgb=(12, 18, 34),
-        eval_fn=eval_cybertruck,
+        eval_fn=eval_vision_pro,
     ),
     SceneSpec(
         name="ICED BOBA",
@@ -441,13 +455,6 @@ def render_sdf_view(
     cam_dist: float = CAM_DIST / 8192.0,
     supersample: int = 2,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """
-    Raymarch the SDF scene from (yaw_rad, pitch_rad).
-    Returns:
-      img: (H, W, 3) float32 in [0, 1]
-      hit_pts: (K, 3) float32 world-space surface points (sampled from hit rays)
-      hit_cols: (K, 3) float32 shaded RGB colors at hit_pts
-    """
     W = width * supersample
     H = height * supersample
     f = focal_px * supersample
@@ -467,7 +474,6 @@ def render_sdf_view(
     ro = Rt @ torch.tensor([0.0, 0.0, -cam_dist], dtype=torch.float32, device=device)
     rd = rd_cam @ R
 
-    # Static-shape sphere tracing
     t = torch.full((H, W), max(0.2, cam_dist - 1.25), dtype=torch.float32, device=device)
     t_max = cam_dist + 1.25
     hit = torch.zeros((H, W), dtype=torch.bool, device=device)
@@ -484,7 +490,6 @@ def render_sdf_view(
     p_hit = ro + rd * t.unsqueeze(-1)
     _, base_col, spec_k = eval_fn(p_hit)
 
-    # Central-difference normals
     eps = 0.0025
     ex = torch.tensor([eps, 0.0, 0.0], device=device)
     ey = torch.tensor([0.0, eps, 0.0], device=device)
@@ -495,14 +500,12 @@ def render_sdf_view(
     n = torch.stack([nx, ny, nz], dim=-1)
     n = n / torch.linalg.norm(n, dim=-1, keepdim=True).clamp_min(1e-6)
 
-    # Soft 3-tap ambient occlusion
     ao = torch.ones((H, W), dtype=torch.float32, device=device)
     for k_ao, step_ao in enumerate((0.04, 0.10, 0.20)):
         d_ao = eval_fn(p_hit + n * step_ao)[0]
         ao = ao - (0.35 / (k_ao + 1.0)) * torch.clamp(step_ao - d_ao, min=0.0) / step_ao
     ao = ao.clamp(0.35, 1.0)
 
-    # Consistent world-space 3-point museum studio lighting
     l_key = torch.tensor([-0.48, 0.65, -0.59], dtype=torch.float32, device=device)
     l_key = l_key / torch.linalg.norm(l_key)
     l_fill = torch.tensor([0.65, 0.25, -0.71], dtype=torch.float32, device=device)
@@ -520,7 +523,6 @@ def render_sdf_view(
     h_vec = h_vec / torch.linalg.norm(h_vec, dim=-1, keepdim=True).clamp_min(1e-6)
     spec_hl = (torch.clamp((n * h_vec).sum(dim=-1), min=0.0) ** 26.0) * spec_k
 
-    # Emissive glow for LED lightbars & turntable accent ring (spec_k > 0.98)
     emissive = (spec_k > 0.98).float()
 
     light = (
@@ -529,7 +531,7 @@ def render_sdf_view(
         + torch.tensor([0.26, 0.32, 0.44], device=device) * diff_fill.unsqueeze(-1)
         + torch.tensor([0.36, 0.34, 0.30], device=device) * diff_back.unsqueeze(-1)
     )
-    shaded = base_col * light + torch.tensor([0.96, 0.98, 1.0], device=device) * spec_hl.unsqueeze(-1) * 0.60
+    shaded = base_col * light + torch.tensor([0.96, 0.98, 1.0], device=device) * spec_hl.unsqueeze(-1) * 0.62
     shaded = torch.where(emissive.unsqueeze(-1) > 0.5, base_col * 1.15, shaded)
     shaded = shaded.clamp(0.0, 1.0)
 
@@ -554,7 +556,7 @@ def render_sdf_view(
 
 def build_camera_orbit(num_train: int = 48, num_test: int = 16) -> Tuple[List[Tuple[int, int]], List[Tuple[int, int]]]:
     train_views: List[Tuple[int, int]] = []
-    pitches = (-14, 0, 18)  # approx -20 deg, 0 deg, +25 deg
+    pitches = (-14, 0, 18)
     for ring_i, pitch in enumerate(pitches):
         offset = (ring_i * 5) % 16
         for k in range(16):
@@ -629,8 +631,8 @@ def generate_scene_dataset(
 
 
 def save_preview_grid(out_path: Path) -> None:
-    """Render a 2x4 preview sheet of CYBERTRUCK & ICED BOBA on parallel CPU."""
-    angles = [(0, 12), (40, 12), (104, 12), (176, 12)]
+    """Render a 2x4 preview sheet of VISION PRO & ICED BOBA (front, 3/4, side, rear)."""
+    angles = [(0, 8), (36, 10), (76, 8), (144, 12)]
     rows = []
     prev_threads = torch.get_num_threads()
     torch.set_num_threads(1)
@@ -648,7 +650,7 @@ def save_preview_grid(out_path: Path) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     im = Image.fromarray(grid, mode="RGB").resize((grid.shape[1] * 2, grid.shape[0] * 2), Image.Resampling.NEAREST)
     im.save(out_path)
-    print(f"Saved 2026 Relics preview grid to {out_path} ({im.size})")
+    print(f"Saved VISION PRO + ICED BOBA preview grid to {out_path} ({im.size})")
 
 
 if __name__ == "__main__":

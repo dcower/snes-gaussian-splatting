@@ -1,5 +1,5 @@
 {
-  "splats_bin_sha256": "e51ce5c6e0bd368c251adcabf5bbec52b928abd9875c6aa74eefda5453d31a77",
+  "splats_bin_sha256": "e4516c6df8c797795bdf5bea89e35fba957d44ea3d477e8c460f9b00721b8077",
   "lut_checksums": {
     "sin_lut_sha256": "e6ba60bf7f71eb7a",
     "inv_z_lut_sha256": "0dd131111b1f0398",
@@ -9,53 +9,53 @@
   "frames": [
     {
       "scene": 0,
-      "name": "CYBERTRUCK",
+      "name": "VISION PRO",
       "yaw_idx": 0,
       "pitch_idx": 0,
-      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y000_p000.png",
-      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y000_p000.raw",
-      "fb_sha256": "7d2f3c1af5521474258e667a7812aa17ed8488128edfaf8575f850429efd73f5",
-      "nonzero_pixels": 4482
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y000_p000.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y000_p000.raw",
+      "fb_sha256": "9633b1a2fcfb3afdd1e5c279b48e0992f968b7ec9749cdfaf8ae7d50b578d1af",
+      "nonzero_pixels": 3407
     },
     {
       "scene": 0,
-      "name": "CYBERTRUCK",
+      "name": "VISION PRO",
       "yaw_idx": 32,
       "pitch_idx": 12,
-      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y032_p012.png",
-      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y032_p012.raw",
-      "fb_sha256": "0a1220ba64495187d257edc6bd7503ae9011257875a678ca6109fdbb5b4570e7",
-      "nonzero_pixels": 4731
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y032_p012.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y032_p012.raw",
+      "fb_sha256": "32fc2945b04764464fb4bba43fb136761533dcb1636a9cb0e656f6349eda3cbb",
+      "nonzero_pixels": 3195
     },
     {
       "scene": 0,
-      "name": "CYBERTRUCK",
+      "name": "VISION PRO",
       "yaw_idx": 64,
       "pitch_idx": 0,
-      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y064_p000.png",
-      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y064_p000.raw",
-      "fb_sha256": "603d26c4e8725b0ef58c8d682b7f7833b31aecffc0400b6c586c5a9912c59ae3",
-      "nonzero_pixels": 4858
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y064_p000.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y064_p000.raw",
+      "fb_sha256": "4f4286840659200f713eabcb00d6813fe257331ac02a47b3ad5df1c55325f448",
+      "nonzero_pixels": 2993
     },
     {
       "scene": 0,
-      "name": "CYBERTRUCK",
+      "name": "VISION PRO",
       "yaw_idx": 128,
       "pitch_idx": 0,
-      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y128_p000.png",
-      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y128_p000.raw",
-      "fb_sha256": "bb80522aca53b30112243a0ce3f96531505c22a94118015e84d88543b184de5a",
-      "nonzero_pixels": 4545
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y128_p000.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y128_p000.raw",
+      "fb_sha256": "801dce591f5c6056da6a091377933ede77f7c7f0d065b0bb0b4d3f9a001d3a57",
+      "nonzero_pixels": 3020
     },
     {
       "scene": 0,
-      "name": "CYBERTRUCK",
+      "name": "VISION PRO",
       "yaw_idx": 192,
       "pitch_idx": 16,
-      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y192_p016.png",
-      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y192_p016.raw",
-      "fb_sha256": "7576dda32e74301996ca7d75b2a656ff2dd18fb37d0bc9f669e07d434ae6c7e2",
-      "nonzero_pixels": 4746
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y192_p016.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y192_p016.raw",
+      "fb_sha256": "f19b013007d7ed9c261f53fcb21d2172094e336aaebea98d3ff5f1f2834d84ed",
+      "nonzero_pixels": 3514
     },
     {
       "scene": 1,
