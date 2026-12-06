@@ -39,6 +39,7 @@ CORES_DIR = TOOLS_DIR / "cores"
 RUNNER = TOOLS_DIR / "snes_runner"
 
 sys.path.insert(0, str(ML_DIR))
+import pack_splats  # noqa: E402
 import ref_render  # noqa: E402
 
 
@@ -63,7 +64,7 @@ def audit_rom_binary(sfc_path: Path, sym_path: Path | None) -> dict:
     sram_kb = (1 << exp_ram_code) if exp_ram_code > 0 else 0
     assert sram_kb <= 128, f"SRAM {sram_kb}KB exceeds 128KB GSU-2 limit"
 
-    gsu_code = rom[0x08000:0x08600]
+    gsu_code = rom[0x08000:0x09400]
     opcode_counts = {
         "CACHE (0x02)": gsu_code.count(0x02),
         "FMULT (0x9F)": gsu_code.count(0x9F),
@@ -73,8 +74,8 @@ def audit_rom_binary(sfc_path: Path, sym_path: Path | None) -> dict:
         "LOOP (0x3C)": gsu_code.count(0x3C),
         "STOP (0x00)": gsu_code.count(0x00),
     }
-    assert opcode_counts["CACHE (0x02)"] >= 3
-    assert opcode_counts["FMULT (0x9F)"] >= 10
+    assert opcode_counts["CACHE (0x02)"] >= 10
+    assert opcode_counts["FMULT (0x9F)"] >= 20
     assert opcode_counts["PLOT (0x4C)"] >= 8
 
     icache_blocks = {}
@@ -91,8 +92,15 @@ def audit_rom_binary(sfc_path: Path, sym_path: Path | None) -> dict:
                         pass
         for label, s_lbl, e_lbl in [
             ("block0_init_cam", "GsuMain", "GsuBlock0End"),
-            ("block1_transform_sort", "GsuTransform", "GsuBlock1End"),
+            ("block1_transform_off", "GsuTransform", "GsuBlock1End"),
             ("block2_raster_plot", "GsuRasterize", "GsuBlock2End"),
+            ("block3_vfx_relight", "GsuVfxRelight", "GsuBlock3End"),
+            ("block4_vfx_twist", "GsuVfxTwist", "GsuBlock4End"),
+            ("block5_vfx_wobble", "GsuVfxWobble", "GsuBlock5End"),
+            ("block6_vfx_shatter", "GsuVfxShatter", "GsuBlock6End"),
+            ("block7_vfx_slice", "GsuVfxSlice", "GsuBlock7End"),
+            ("block8_vfx_morph", "GsuVfxMorph", "GsuBlock8End"),
+            ("block9_transform_sram", "GsuXformSram", "GsuBlock9End"),
         ]:
             if s_lbl in syms and e_lbl in syms:
                 sz = syms[e_lbl][1] - syms[s_lbl][1]
@@ -136,7 +144,7 @@ def run_emu(
 
     info: dict = {"stdout": out}
     m = re.search(
-        r"WRAM telemetry: vblanks=(\d+) gsu_frames=(\d+) last_frame_vbl=(\d+) yaw=(\d+) pitch=(-?\d+) scene=(\d+) visible_splats=(\d+) cam_dist=(\d+) auto_orbit=(\d+) render_mode=(\d+)",
+        r"WRAM telemetry: vblanks=(\d+) gsu_frames=(\d+) last_frame_vbl=(\d+) yaw=(\d+) pitch=(-?\d+) scene=(\d+) visible_splats=(\d+) cam_dist=(\d+) auto_orbit=(\d+) render_mode=(\d+)(?: vfx_mode=(\d+) vfx_phase=(\d+))?",
         out,
     )
     if m:
@@ -151,6 +159,8 @@ def run_emu(
             "cam_dist": int(m.group(8)),
             "auto_orbit": int(m.group(9)),
             "render_mode": int(m.group(10)),
+            "vfx_mode": int(m.group(11)) if m.group(11) is not None else 0,
+            "vfx_phase": int(m.group(12)) if m.group(12) is not None else 0,
         })
     m_fps = re.search(r"Measured SuperFX FPS: ([0-9.]+) FPS \(([0-9.]+) VBlanks/frame\)", out)
     if m_fps:
@@ -174,6 +184,44 @@ def compare_viewport(ppm_path: Path, scene: ref_render.Scene, yaw: int, pitch: i
         "exact_rgb555_px": exact5,
         "total_px": 160 * 128,
         "exact_rgb555_pct": round(100.0 * exact5 / (160 * 128), 4),
+    }
+
+
+def compare_vfx_viewport(
+    ppm_path: Path,
+    sf: ref_render.SplatsFile,
+    scene_idx: int,
+    vfx_mode: int,
+    vfx_phase: int,
+    yaw: int,
+    pitch: int,
+    cam_dist: int,
+    remap_cache: dict[int, bytes],
+) -> dict:
+    im = np.array(Image.open(ppm_path))
+    vp = im[48:176, 48:208]
+    ref_idx, pal_sc = pack_splats.render_vfx_scene_indices(
+        sf,
+        scene_idx,
+        vfx_mode=vfx_mode,
+        vfx_phase=vfx_phase,
+        yaw_idx=yaw,
+        pitch_idx=pitch,
+        cam_dist=cam_dist,
+        light_remap_cache=remap_cache,
+    )
+    ref_rgb = ref_render.indices_to_rgb(ref_idx, sf.scenes[pal_sc].palette)
+    diff8 = np.abs(vp.astype(np.float64) - ref_rgb.astype(np.float64))
+    exact8 = int((vp == ref_rgb).all(axis=2).sum())
+    exact5 = int(((vp >> 3) == (ref_rgb >> 3)).all(axis=2).sum())
+    return {
+        "mae_rgb888": float(diff8.mean()),
+        "max_abs_diff": int(diff8.max()),
+        "exact_rgb888_px": exact8,
+        "exact_rgb555_px": exact5,
+        "total_px": 160 * 128,
+        "exact_rgb555_pct": round(100.0 * exact5 / (160 * 128), 4),
+        "active_pal_scene": pal_sc,
     }
 
 
@@ -307,6 +355,107 @@ def main() -> None:
         print(f"[snes9x] Scene {sc_idx} ({sf.scenes[sc_idx].name}) orbited (yaw={info_o['yaw']}, pitch={info_o['pitch']}): RGB555={cmp_o['exact_rgb555_px']}/20480")
         assert cmp_o["exact_rgb555_px"] == 20480
         results["tests"][f"scene{sc_idx}_orbit"] = {"yaw": info_o["yaw"], "pitch": info_o["pitch"], **cmp_o}
+
+    # Test 5: Bit-exact verification of ALL 6 real-time SuperFX VFX modes (Y button 1..6) on bsnes + snes9x!
+    remap_cache: dict[int, bytes] = {}
+    vfx_test_specs = [
+        # (mode, name, scene_idx, extra_frames_after_last_Y, min_expected_phase)
+        (1, "relight", 2, 160, 16),   # Mario RELIGHT orbiting spotlight
+        (2, "twist",   2, 155, 16),   # Mario TWIST tornado helix
+        (3, "wobble",  1, 145, 16),   # Iced Boba WOBBLE jelly wave
+        (4, "shatter", 0, 210, 32),   # Vision Pro SHATTER vortex explosion
+        (5, "slice",   2, 130, 24),   # Mario SLICE MRI laser cross-section (center cut!)
+        (6, "morph_a", 0, 110, 16),   # Vision Pro -> Boba MORPH pre-midpoint (Scene A pal)
+        (6, "morph_b", 0, 290, 68),   # Vision Pro -> Boba MORPH post-midpoint (Scene B pal!)
+    ]
+    for mode_id, tag, sc_idx, run_after, min_ph in vfx_test_specs:
+        holds_vfx: list[str] = []
+        t = 20
+        for _ in range(sc_idx):
+            holds_vfx.append(f"{t}:{t + 26}:SELECT")
+            t += 56
+        holds_vfx.append(f"{t}:{t + 26}:B")
+        t += 52
+        for _ in range(mode_id):
+            holds_vfx.append(f"{t}:{t + 24}:Y")
+            t += 52
+        total_f = t + run_after
+        dump_f = total_f - 1
+
+        # 1. Run snes9x (has live WRAM telemetry!) & verify exact RGB555 at reported vfx_phase
+        ppm_s9 = shot_dir / f"vfx_{mode_id}_{tag}_snes9x.ppm"
+        info_s9 = run_emu("snes9x", sfc_path, total_f, holds_vfx, [(dump_f, ppm_s9)], raw_color=True)
+        assert info_s9["vfx_mode"] == mode_id, f"[snes9x] VFX {tag}: expected mode {mode_id}, got {info_s9}"
+        assert info_s9["scene"] == sc_idx, f"[snes9x] VFX {tag}: expected scene {sc_idx}, got {info_s9}"
+        s9_ph = info_s9["vfx_phase"]
+        assert s9_ph >= min_ph, f"[snes9x] VFX {tag}: phase {s9_ph} < {min_ph}"
+        # Account for 1-frame pipeline skew if dump_f landed right before flip
+        best_s9 = None
+        best_s9_ph = s9_ph
+        for cand_ph in (s9_ph, (s9_ph - 4) & 255):
+            c = compare_vfx_viewport(
+                ppm_s9, sf, sc_idx, mode_id, cand_ph,
+                info_s9["yaw"], info_s9["pitch"], info_s9["cam_dist"], remap_cache,
+            )
+            if best_s9 is None or c["exact_rgb555_px"] > best_s9["exact_rgb555_px"]:
+                best_s9 = c
+                best_s9_ph = cand_ph
+        ppm_s9.unlink()
+        print(
+            f"[snes9x] VFX {mode_id} ({tag:7s}) sc={sc_idx} ph={best_s9_ph:3d} "
+            f"pal_sc={best_s9['active_pal_scene']}: MAE={best_s9['mae_rgb888']:.6f}, "
+            f"RGB555={best_s9['exact_rgb555_px']}/20480, FPS={info_s9.get('measured_fps', 0.0):.2f}"
+        )
+        assert best_s9["exact_rgb555_px"] == 20480, f"[snes9x] VFX {tag} RGB555 mismatch!"
+        results["tests"][f"vfx_{mode_id}_{tag}_snes9x"] = {
+            **best_s9,
+            "matched_phase": best_s9_ph,
+            **{k: v for k, v in info_s9.items() if k != "stdout"},
+        }
+
+        # 2. Run cycle-accurate bsnes (dump 4 consecutive frames to pick an unblanked frame)
+        #    and verify 0.000000 MAE (20,480/20,480 exact RGB888!) against VFX_SPEC.md!
+        bs_dumps = [(dump_f - k, shot_dir / f"vfx_{mode_id}_{tag}_bs_{k}.ppm") for k in (3, 2, 1, 0)]
+        run_emu("bsnes", sfc_path, total_f, holds_vfx, bs_dumps, raw_color=True)
+        chosen_ppm = bs_dumps[-1][1]
+        for _, p in reversed(bs_dumps):
+            arr = np.array(Image.open(p))
+            if arr[0, 0].sum() > 0 and arr[223, 0].sum() > 0:
+                chosen_ppm = p
+                break
+        # Search bsnes phase around snes9x phase (exact multiple of 4)
+        best_bs = None
+        best_bs_ph = -1
+        cand_phases = list(range(0, 256, 4))
+        # Prioritize phases near s9_ph first for instant hit!
+        cand_phases.sort(key=lambda ph: min(abs(ph - s9_ph), 256 - abs(ph - s9_ph)))
+        for cand_ph in cand_phases:
+            c = compare_vfx_viewport(
+                chosen_ppm, sf, sc_idx, mode_id, cand_ph,
+                0, 0, sf.cam_dist, remap_cache,
+            )
+            if best_bs is None or c["exact_rgb888_px"] > best_bs["exact_rgb888_px"]:
+                best_bs = c
+                best_bs_ph = cand_ph
+            if c["mae_rgb888"] == 0.0:
+                break
+        Image.open(chosen_ppm).save(shot_dir / f"vfx_{mode_id}_{tag}_bsnes.png")
+        for _, p in bs_dumps:
+            p.unlink(missing_ok=True)
+        print(
+            f"[bsnes ] VFX {mode_id} ({tag:7s}) sc={sc_idx} ph={best_bs_ph:3d} "
+            f"pal_sc={best_bs['active_pal_scene']}: MAE={best_bs['mae_rgb888']:.6f}, "
+            f"RGB888={best_bs['exact_rgb888_px']}/20480"
+        )
+        assert best_bs["mae_rgb888"] == 0.0, f"[bsnes] VFX {tag} RGB888 MAE != 0: {best_bs}"
+        assert best_bs_ph >= min_ph, f"[bsnes] VFX {tag}: matched phase {best_bs_ph} < {min_ph}"
+        if tag == "slice":
+            im_sl = np.array(Image.open(shot_dir / f"vfx_{mode_id}_{tag}_bsnes.png"))[48:176, 48:208]
+            gold_white = int(((im_sl[:, :, 0] > 240) & (im_sl[:, :, 1] > 240)).sum())
+            assert gold_white > 100, f"SLICE laser cut edge not visible (gold_white={gold_white})"
+        if tag == "morph_b":
+            assert best_bs["active_pal_scene"] == (sc_idx + 1) % len(sf.scenes), "MORPH Scene B palette swap not verified!"
+        results["tests"][f"vfx_{mode_id}_{tag}_bsnes"] = {**best_bs, "matched_phase": best_bs_ph}
 
     Path(args.metrics_out).write_text(json.dumps(results, indent=2) + "\n")
     print(f"ALL VERIFICATION CHECKS PASSED! Saved metrics -> {args.metrics_out}")

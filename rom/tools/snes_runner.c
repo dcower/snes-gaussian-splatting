@@ -229,15 +229,15 @@ int main(int argc, char **argv) {
     const char *rom_path = argv[2];
     int num_frames = atoi(argv[3]);
 
-    InputEvent inputs[64];
+    InputEvent inputs[256];
     int n_inputs = 0;
-    DumpEvent dumps[64];
+    DumpEvent dumps[256];
     int n_dumps = 0;
     const char *wram_dump = NULL;
     const char *sram_dump = NULL;
 
     for (int i = 4; i < argc; i++) {
-        if (strcmp(argv[i], "--hold") == 0 && i + 1 < argc && n_inputs < 64) {
+        if (strcmp(argv[i], "--hold") == 0 && i + 1 < argc && n_inputs < 256) {
             char buf[256];
             strncpy(buf, argv[++i], sizeof(buf) - 1);
             buf[sizeof(buf) - 1] = 0;
@@ -250,7 +250,7 @@ int main(int argc, char **argv) {
                 inputs[n_inputs].mask = parse_buttons(p2 + 1);
                 n_inputs++;
             }
-        } else if (strcmp(argv[i], "--dump") == 0 && i + 1 < argc && n_dumps < 64) {
+        } else if (strcmp(argv[i], "--dump") == 0 && i + 1 < argc && n_dumps < 256) {
             char buf[300];
             strncpy(buf, argv[++i], sizeof(buf) - 1);
             buf[sizeof(buf) - 1] = 0;
@@ -357,11 +357,11 @@ int main(int argc, char **argv) {
         }
     }
 
-    // Print WRAM telemetry block ($7E:0010..$7E:0035)
+    // Print WRAM telemetry block ($7E:0010..$7E:0041)
     if (retro_get_memory_data && retro_get_memory_size) {
         uint8_t *wram = (uint8_t *)retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
         size_t wsz = retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
-        if (wram && wsz >= 64) {
+        if (wram && wsz >= 66) {
             uint16_t vblanks = (uint16_t)(wram[0x10] | (wram[0x11] << 8));
             uint16_t gsu_frames = (uint16_t)(wram[0x12] | (wram[0x13] << 8));
             uint16_t last_vbl = (uint16_t)(wram[0x14] | (wram[0x15] << 8));
@@ -372,8 +372,10 @@ int main(int argc, char **argv) {
             uint16_t cam_dist = (uint16_t)(wram[0x2E] | (wram[0x2F] << 8));
             uint16_t auto_orb = (uint16_t)(wram[0x30] | (wram[0x31] << 8));
             uint16_t rmode = (uint16_t)(wram[0x34] | (wram[0x35] << 8));
-            printf("WRAM telemetry: vblanks=%u gsu_frames=%u last_frame_vbl=%u yaw=%u pitch=%d scene=%u visible_splats=%u cam_dist=%u auto_orbit=%u render_mode=%u\n",
-                   vblanks, gsu_frames, last_vbl, yaw, (int16_t)pitch, scene, visible, cam_dist, auto_orb, rmode);
+            uint16_t vfx_mode = (uint16_t)(wram[0x3E] | (wram[0x3F] << 8));
+            uint16_t vfx_phase = (uint16_t)(wram[0x40] | (wram[0x41] << 8));
+            printf("WRAM telemetry: vblanks=%u gsu_frames=%u last_frame_vbl=%u yaw=%u pitch=%d scene=%u visible_splats=%u cam_dist=%u auto_orbit=%u render_mode=%u vfx_mode=%u vfx_phase=%u\n",
+                   vblanks, gsu_frames, last_vbl, yaw, (int16_t)pitch, scene, visible, cam_dist, auto_orb, rmode, vfx_mode, vfx_phase);
             if (vblanks > 0 && gsu_frames > 0) {
                 double fps = (double)gsu_frames * av.timing.fps / (double)vblanks;
                 printf("Measured SuperFX FPS: %.2f FPS (%.2f VBlanks/frame)\n",

@@ -724,8 +724,11 @@ code,
   grid-row: 2;
   background: #8f84f4;
   color: #0b0d11;
-  opacity: 0.3;
-  cursor: default;
+}
+
+.face-y.active {
+  background: var(--gold);
+  box-shadow: 0 0 12px rgba(242, 193, 78, 0.55);
 }
 
 .face-a {
@@ -760,6 +763,148 @@ code,
   color: var(--text-muted);
 }
 
+/* ---- Sleek Real-Time SuperFX VFX Strip ---- */
+.fx-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+}
+
+.fx-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.fx-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+  padding-right: 6px;
+  border-right: 1px solid var(--border);
+}
+
+.fx-tag kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(143, 132, 244, 0.16);
+  border: 1px solid rgba(143, 132, 244, 0.38);
+  color: var(--indigo);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+}
+
+.fx-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fx-pill {
+  flex: 1 1 auto;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-align: center;
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.fx-pill:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.fx-pill.active {
+  background: var(--gold-soft);
+  border-color: var(--gold-line);
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.fx-tune {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.fx-tune[hidden] {
+  display: none;
+}
+
+.fx-tune-label {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.fx-range {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fx-tune-val {
+  flex-shrink: 0;
+  min-width: 52px;
+  text-align: right;
+  font-size: 0.68rem;
+  color: var(--gold);
+}
+
+.fx-auto-btn {
+  flex-shrink: 0;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: var(--text-muted);
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+
+.fx-auto-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.fx-auto-btn.active {
+  border-color: rgba(52, 211, 153, 0.42);
+  background: rgba(52, 211, 153, 0.12);
+  color: var(--emerald);
+}
+
 /* Slim Display Controls Below Docked Controller */
 .display-bar {
   display: flex;
@@ -767,6 +912,34 @@ code,
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.display-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.toggle-chip.tint-hologram {
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.toggle-chip.tint-hologram .toggle-dot {
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+}
+
+.toggle-chip.tint-thermal {
+  border-color: rgba(251, 146, 60, 0.52);
+  color: #fb923c;
+  background: rgba(251, 146, 60, 0.12);
+}
+
+.toggle-chip.tint-thermal .toggle-dot {
+  background: #fb923c;
+  box-shadow: 0 0 8px #fb923c;
 }
 
 .segmented {
@@ -1193,6 +1366,144 @@ code,
   font-size: 0.78rem;
   line-height: 1.5;
   color: var(--text-muted);
+}
+
+/* ---- Zero-Bloat 2-Byte Normal Packing Hardware Callout ---- */
+.vfx-trick-panel {
+  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  border-color: var(--gold-line);
+  background: linear-gradient(180deg, rgba(242, 193, 78, 0.055), var(--bg-elev) 60%);
+}
+
+.vfx-trick-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.vfx-trick-title {
+  margin: 2px 0 0;
+  font-size: 1rem;
+  font-weight: 630;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.vfx-trick-copy {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.56;
+  color: var(--text-muted);
+}
+
+.vfx-trick-copy code {
+  font-size: 0.88em;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 4px;
+  color: var(--text);
+}
+
+.splat-bytes-bar {
+  display: grid;
+  grid-template-columns: 2.2fr 1.2fr 0.7fr 0.6fr 1.8fr;
+  gap: 6px;
+}
+
+.sb-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  min-width: 0;
+}
+
+.sb-off {
+  font-size: 0.61rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb-val {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb-cell.sb-highlight {
+  background: var(--gold-soft);
+  border-color: var(--gold-line);
+}
+
+.sb-cell.sb-highlight .sb-off,
+.sb-cell.sb-highlight .sb-val {
+  color: var(--gold);
+}
+
+@media (max-width: 720px) {
+  .splat-bytes-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sb-cell.sb-highlight {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 520px) {
+  .fx-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .fx-tag {
+    border-right: 0;
+    padding-right: 0;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .fx-pills {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .fx-pill {
+    padding: 5px 4px;
+    font-size: 0.66rem;
+    min-height: 32px;
+  }
+
+  .fx-tune {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
+  .display-chips {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .display-chips .toggle-chip {
+    flex: 1 1 0;
+  }
 }
 
 /* ---- Interactive Labs (Single-Splat Inspector + Back-to-Front Scrubber) ---- */
@@ -4070,8 +4381,80 @@ code,
   color: #ffffff;
 }
 
-[data-theme="light"] .face-x.active {
+[data-theme="light"] .face-x.active,
+[data-theme="light"] .face-y.active {
+  background: var(--gold);
+  color: #ffffff;
   box-shadow: 0 0 0 2px #ffffff, 0 0 12px rgba(161, 98, 7, 0.45);
+}
+
+[data-theme="light"] .fx-strip {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+[data-theme="light"] .fx-pill {
+  color: #4b5563;
+}
+
+[data-theme="light"] .fx-pill:hover {
+  color: #111827;
+  background: rgba(15, 23, 42, 0.05);
+}
+
+[data-theme="light"] .fx-pill.active {
+  background: #ffffff;
+  border-color: var(--gold-line);
+  color: var(--gold);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="light"] .fx-auto-btn {
+  background: #ffffff;
+}
+
+[data-theme="light"] .fx-auto-btn.active {
+  background: rgba(15, 118, 110, 0.10);
+  border-color: rgba(15, 118, 110, 0.34);
+}
+
+[data-theme="light"] .toggle-chip.tint-hologram {
+  border-color: rgba(2, 132, 199, 0.42);
+  color: #0369a1;
+  background: rgba(2, 132, 199, 0.10);
+}
+
+[data-theme="light"] .toggle-chip.tint-hologram .toggle-dot {
+  background: #0284c7;
+  box-shadow: 0 0 6px rgba(2, 132, 199, 0.45);
+}
+
+[data-theme="light"] .toggle-chip.tint-thermal {
+  border-color: rgba(194, 65, 12, 0.42);
+  color: #c2410c;
+  background: rgba(194, 65, 12, 0.10);
+}
+
+[data-theme="light"] .toggle-chip.tint-thermal .toggle-dot {
+  background: #ea580c;
+  box-shadow: 0 0 6px rgba(234, 88, 12, 0.45);
+}
+
+[data-theme="light"] .vfx-trick-panel {
+  background: linear-gradient(180deg, rgba(161, 98, 7, 0.06), #ffffff 65%);
+}
+
+[data-theme="light"] .vfx-trick-copy code {
+  background: rgba(15, 23, 42, 0.06);
+  color: #1e293b;
+}
+
+[data-theme="light"] .sb-cell {
+  background: #f4f6fb;
+}
+
+[data-theme="light"] .sb-cell.sb-highlight {
+  background: rgba(161, 98, 7, 0.10);
 }
 
 [data-theme="light"] .face-a,

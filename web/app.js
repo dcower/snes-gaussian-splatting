@@ -10,6 +10,8 @@ import {
   DEFAULT_CAM_DIST,
   MIN_CAM_DIST,
   MAX_CAM_DIST,
+  VFX_MODES,
+  PALETTE_TINTS,
   parseSplatsBin,
   parseHudFont,
   createRenderScratch,
@@ -43,12 +45,19 @@ const state = {
   pitchFloat: 0,
   camDist: DEFAULT_CAM_DIST,
   renderMode: 0,      // 0 = Gaussians, 1 = Point cloud
+  vfxMode: 0,         // 0 = Clean (OFF default!), 1..6 = Relight..Morph
+  vfxPhaseFloat: 0,   // 0..255 animation clock (+4 / GSU frame)
+  vfxAuto: true,      // Auto-orbit light (Relight) or auto-sweep plane (Slice)
+  lightManualPhase: 64,
+  sliceManualY: 0,
+  paletteTintIdx: 0,  // 0 = original, 1 = hologram, 2 = thermal
   autoOrbit: true,
   hudMode: true,      // true = 256x224 Mode 3 HUD, false = 160x128 raw viewport
   crtOn: false,
   cadence: "1993",    // "1993" (~7 FPS SuperFX pace) | "60" (60 FPS)
 
   visibleSplats: 0,
+  activePaletteSceneIdx: 0,
   dirty: true,
   selectedSwatch: 4,
 
@@ -80,7 +89,16 @@ const el = {
   btnViewRaw: document.getElementById("btn-view-raw"),
   btnCadence1993: document.getElementById("btn-cadence-1993"),
   btnCadence60: document.getElementById("btn-cadence-60"),
+  btnTintToggle: document.getElementById("btn-tint-toggle"),
+  tintLabel: document.getElementById("tint-label"),
   btnCrtToggle: document.getElementById("btn-crt-toggle"),
+
+  fxPills: document.getElementById("fx-pills"),
+  fxTune: document.getElementById("fx-tune"),
+  fxTuneLabel: document.getElementById("fx-tune-label"),
+  fxTuneSlider: document.getElementById("fx-tune-slider"),
+  fxTuneVal: document.getElementById("fx-tune-val"),
+  fxTuneAuto: document.getElementById("fx-tune-auto"),
 
   telSplats: document.getElementById("tel-splats"),
   telOrbit: document.getElementById("tel-orbit"),
@@ -90,6 +108,7 @@ const el = {
   padSelect: document.getElementById("pad-select"),
   padStart: document.getElementById("pad-start"),
   padX: document.getElementById("pad-x"),
+  padY: document.getElementById("pad-y"),
   padB: document.getElementById("pad-b"),
 
   cgramGrid: document.getElementById("cgram-grid"),
@@ -117,6 +136,91 @@ const rgba160 = new Uint32Array(img160.data.buffer);
 
 function currentScene() {
   return state.splatsFile ? state.splatsFile.scenes[state.sceneIdx] : null;
+}
+
+function nextSceneOfCurrent() {
+  if (!state.splatsFile) return null;
+  const scenes = state.splatsFile.scenes;
+  return scenes[(state.sceneIdx + 1) % scenes.length];
+}
+
+function activeTintKey() {
+  return (PALETTE_TINTS[state.paletteTintIdx] || PALETTE_TINTS[0]).key;
+}
+
+function activePaletteBundle(sceneIdxOverride = null) {
+  if (!state.splatsFile) return null;
+  const idx = sceneIdxOverride !== null ? sceneIdxOverride : state.activePaletteSceneIdx;
+  const sc = state.splatsFile.scenes[idx] || currentScene();
+  if (!sc) return null;
+  const tintKey = activeTintKey();
+  return (sc.tintedPalettes && sc.tintedPalettes[tintKey]) || {
+    palette555: sc.palette555,
+    paletteRgb: sc.paletteRgb,
+    paletteRgba: sc.paletteRgba,
+  };
+}
+
+function isVfxAnimating() {
+  if (state.vfxMode === 0) return false;
+  if ((state.vfxMode === 1 || state.vfxMode === 5) && !state.vfxAuto) return false;
+  return true;
+}
+
+function syncFxTuneUI(liveLightPhase = null, liveCutY = null) {
+  if (!el.fxTune || !el.fxTuneSlider || !el.fxTuneLabel || !el.fxTuneVal || !el.fxTuneAuto) return;
+  const tunable = state.vfxMode === 1 || state.vfxMode === 5;
+  el.fxTune.hidden = !tunable;
+  if (!tunable) return;
+
+  el.fxTuneAuto.classList.toggle("active", state.vfxAuto);
+  el.fxTuneAuto.setAttribute("aria-pressed", String(state.vfxAuto));
+
+  if (state.vfxMode === 1) {
+    el.fxTuneLabel.textContent = "Light Angle";
+    el.fxTuneSlider.min = "0";
+    el.fxTuneSlider.max = "255";
+    el.fxTuneSlider.step = "1";
+    const ph = state.vfxAuto
+      ? ((liveLightPhase ?? Math.round(state.vfxPhaseFloat)) & 255)
+      : (state.lightManualPhase & 255);
+    if (document.activeElement !== el.fxTuneSlider) {
+      el.fxTuneSlider.value = String(ph);
+    }
+    const deg = Math.round((ph / 256) * 360);
+    el.fxTuneVal.textContent = `${String(deg).padStart(3, "0")}°`;
+  } else if (state.vfxMode === 5) {
+    el.fxTuneLabel.textContent = "Slice Height";
+    el.fxTuneSlider.min = "-12000";
+    el.fxTuneSlider.max = "12000";
+    el.fxTuneSlider.step = "200";
+    const cy = state.vfxAuto ? (liveCutY ?? 0) : state.sliceManualY;
+    if (document.activeElement !== el.fxTuneSlider) {
+      el.fxTuneSlider.value = String(cy);
+    }
+    const norm = (cy / 16384).toFixed(2);
+    el.fxTuneVal.textContent = `Y ${cy >= 0 ? "+" : ""}${norm}`;
+  }
+}
+
+function setVfxMode(modeIdx) {
+  const len = VFX_MODES.length;
+  state.vfxMode = ((modeIdx % len) + len) % len;
+  state.vfxPhaseFloat = 0;
+  state.vfxAuto = true;
+  if (state.vfxMode !== 6 && state.activePaletteSceneIdx !== state.sceneIdx) {
+    state.activePaletteSceneIdx = state.sceneIdx;
+    buildCgramGrid();
+  }
+  syncControlsUI();
+  renderFrameNow();
+}
+
+function cyclePaletteTint() {
+  state.paletteTintIdx = (state.paletteTintIdx + 1) % PALETTE_TINTS.length;
+  syncControlsUI();
+  buildCgramGrid();
+  renderFrameNow();
 }
 
 function activeHwFps() {
@@ -150,8 +254,31 @@ function syncControlsUI() {
   el.btnCrtToggle.setAttribute("aria-pressed", String(state.crtOn));
   el.viewportFrame.classList.toggle("crt-on", state.crtOn);
 
+  const tintKey = activeTintKey();
+  if (el.btnTintToggle && el.tintLabel) {
+    el.btnTintToggle.classList.toggle("active", tintKey !== "original");
+    el.btnTintToggle.classList.toggle("tint-hologram", tintKey === "hologram");
+    el.btnTintToggle.classList.toggle("tint-thermal", tintKey === "thermal");
+    el.btnTintToggle.setAttribute("aria-pressed", String(tintKey !== "original"));
+    el.tintLabel.textContent =
+      tintKey === "original" ? "Tint" : (PALETTE_TINTS[state.paletteTintIdx]?.label || "Tint");
+  }
+
   el.padStart.classList.toggle("active", state.autoOrbit);
   el.padX.classList.toggle("active", state.renderMode === 1);
+  if (el.padY) {
+    el.padY.classList.toggle("active", state.vfxMode > 0);
+  }
+
+  if (el.fxPills) {
+    const pills = el.fxPills.querySelectorAll(".fx-pill");
+    pills.forEach((p) => {
+      const active = Number(p.dataset.vfx) === state.vfxMode;
+      p.classList.toggle("active", active);
+      p.setAttribute("aria-selected", String(active));
+    });
+  }
+  syncFxTuneUI();
 
   const btns = el.sceneBar.querySelectorAll(".scene-btn");
   btns.forEach((b, i) => {
@@ -168,15 +295,22 @@ function updateStatsUI() {
   const pitchIdx = Math.max(-48, Math.min(48, Math.round(state.pitchFloat)));
   const zoomRatio = (state.camDist / 8192).toFixed(2);
   const hw = activeHwFps();
+  const vfxMeta = VFX_MODES[state.vfxMode] || VFX_MODES[0];
+  const baseMode = state.renderMode === 1 ? "Points" : "Gaussians";
 
-  el.telSplats.textContent = `${state.visibleSplats.toLocaleString()} / ${sc.numSplats.toLocaleString()}`;
+  const totalSplats =
+    state.vfxMode === 6 && nextSceneOfCurrent()
+      ? Math.max(sc.numSplats, nextSceneOfCurrent().numSplats)
+      : sc.numSplats;
+
+  el.telSplats.textContent = `${state.visibleSplats.toLocaleString()} / ${totalSplats.toLocaleString()}`;
   el.telOrbit.textContent = `Y:${String(yawIdx).padStart(3, "0")} P:${pitchIdx >= 0 ? "+" : "-"}${String(Math.abs(pitchIdx)).padStart(2, "0")} · ${zoomRatio}×`;
   el.telFps.textContent =
     state.cadence === "1993"
       ? `${hw.toFixed(1)} FPS`
       : `60 FPS (${hw.toFixed(1)} hw)`;
-  el.telMode.textContent = state.renderMode === 1 ? "Points" : "Gaussians";
-  el.telMode.className = state.renderMode === 1 ? "stat-val gold" : "stat-val emerald";
+  el.telMode.textContent = state.vfxMode > 0 ? `${baseMode} · ${vfxMeta.label}` : baseMode;
+  el.telMode.className = state.renderMode === 1 || state.vfxMode > 0 ? "stat-val gold" : "stat-val emerald";
 }
 
 function renderFrameNow() {
@@ -185,24 +319,38 @@ function renderFrameNow() {
 
   const yawIdx = ((Math.round(state.yawFloat) % 256) + 256) % 256;
   const pitchIdx = Math.max(-48, Math.min(48, Math.round(state.pitchFloat)));
+  const rawPhase = ((Math.round(state.vfxPhaseFloat) % 256) + 256) % 256;
+  const effectivePhase =
+    state.vfxMode === 1 && !state.vfxAuto ? (state.lightManualPhase & 255) : rawPhase;
+  const sliceOverride = state.vfxMode === 5 && !state.vfxAuto ? state.sliceManualY : null;
 
-  const { fb, visibleSplats } = renderSceneIndices(sc, {
+  const res = renderSceneIndices(sc, {
     yawIdx,
     pitchIdx,
     camDist: state.camDist,
     renderMode: state.renderMode,
+    vfxMode: state.vfxMode,
+    vfxPhase: effectivePhase,
+    nextScene: state.vfxMode === 6 ? nextSceneOfCurrent() : null,
+    sliceOverride,
     width: state.splatsFile.width,
     height: state.splatsFile.height,
     focalPx: state.splatsFile.focalPx,
     scratch,
   });
-  state.visibleSplats = visibleSplats;
+  state.visibleSplats = res.visibleSplats;
 
+  if (res.activePaletteSceneIdx !== state.activePaletteSceneIdx) {
+    state.activePaletteSceneIdx = res.activePaletteSceneIdx;
+    buildCgramGrid();
+  }
+
+  const palBundle = activePaletteBundle(res.activePaletteSceneIdx);
   const shownFps = state.cadence === "1993" ? Math.round(activeHwFps()) : 60;
 
   if (state.hudMode) {
     composeMode3Screen(
-      fb,
+      res.fb,
       sc,
       {
         fps: shownFps,
@@ -210,17 +358,20 @@ function renderFrameNow() {
         pitchIdx,
         camDist: state.camDist,
         renderMode: state.renderMode,
+        vfxMode: state.vfxMode,
+        paletteRgba: palBundle.paletteRgba,
       },
       state.hudTiles,
       rgba256
     );
     ctx.putImageData(img256, 0, 0);
   } else {
-    blitViewportRgba(fb, sc.paletteRgba, rgba160);
+    blitViewportRgba(res.fb, palBundle.paletteRgba, rgba160);
     ctx.putImageData(img160, 0, 0);
   }
 
   state.dirty = false;
+  syncFxTuneUI(res.activeLightPhase, res.activeCutY);
   updateStatsUI();
 
   if (!state.autoOrbit) {
@@ -249,10 +400,10 @@ function buildSceneBar() {
 }
 
 function inspectCgramSwatch(idx) {
-  const sc = currentScene();
-  if (!sc) return;
+  const palBundle = activePaletteBundle();
+  if (!palBundle) return;
   state.selectedSwatch = idx;
-  const bgr = sc.palette555[idx];
+  const bgr = palBundle.palette555[idx];
   const r5 = bgr & 31;
   const g5 = (bgr >> 5) & 31;
   const b5 = (bgr >> 10) & 31;
@@ -281,11 +432,11 @@ function inspectCgramSwatch(idx) {
 }
 
 function buildCgramGrid() {
-  const sc = currentScene();
-  if (!sc) return;
+  const palBundle = activePaletteBundle();
+  if (!palBundle) return;
   const frag = document.createDocumentFragment();
   for (let i = 0; i < 256; i++) {
-    const bgr = sc.palette555[i];
+    const bgr = palBundle.palette555[i];
     const hex = bgr555ToHex(bgr);
     const sw = document.createElement("button");
     sw.type = "button";
@@ -307,6 +458,10 @@ function selectScene(idx) {
   if (!state.splatsFile) return;
   const len = state.splatsFile.scenes.length;
   state.sceneIdx = ((idx % len) + len) % len;
+  state.activePaletteSceneIdx = state.sceneIdx;
+  if (state.vfxMode === 6) {
+    state.vfxPhaseFloat = 0;
+  }
   syncControlsUI();
   buildCgramGrid();
   renderFrameNow();
@@ -440,10 +595,43 @@ function setupControls() {
     syncControlsUI();
     renderFrameNow();
   });
+  if (el.btnTintToggle) {
+    el.btnTintToggle.addEventListener("click", () => cyclePaletteTint());
+  }
   el.btnCrtToggle.addEventListener("click", () => {
     state.crtOn = !state.crtOn;
     syncControlsUI();
   });
+
+  if (el.fxPills) {
+    el.fxPills.querySelectorAll(".fx-pill").forEach((btn) => {
+      btn.addEventListener("click", () => setVfxMode(Number(btn.dataset.vfx)));
+    });
+  }
+
+  if (el.fxTuneSlider) {
+    el.fxTuneSlider.addEventListener("input", () => {
+      const val = Number(el.fxTuneSlider.value);
+      state.vfxAuto = false;
+      if (state.vfxMode === 1) {
+        state.lightManualPhase = val & 255;
+      } else if (state.vfxMode === 5) {
+        state.sliceManualY = val | 0;
+      }
+      renderFrameNow();
+    });
+  }
+
+  if (el.fxTuneAuto) {
+    el.fxTuneAuto.addEventListener("click", () => {
+      state.vfxAuto = !state.vfxAuto;
+      if (state.vfxAuto && state.vfxMode === 1) {
+        state.vfxPhaseFloat = state.lightManualPhase;
+      }
+      syncFxTuneUI();
+      renderFrameNow();
+    });
+  }
 
   const holdBindings = [
     ["pad-up", "up"],
@@ -495,6 +683,9 @@ function setupControls() {
     syncControlsUI();
     renderFrameNow();
   });
+  if (el.padY) {
+    el.padY.addEventListener("click", () => setVfxMode(state.vfxMode + 1));
+  }
   el.padB.addEventListener("click", () => resetCamera());
 
   window.addEventListener("keydown", (e) => {
@@ -530,6 +721,8 @@ function setupControls() {
       state.renderMode = state.renderMode ^ 1;
       syncControlsUI();
       renderFrameNow();
+    } else if (k === "y" || k === "Y") {
+      setVfxMode(state.vfxMode + 1);
     } else if (k === "r" || k === "R" || k === "b" || k === "B") {
       resetCamera();
     } else if (k === "s" || k === "S") {
@@ -613,6 +806,10 @@ function tick(ts) {
         state.yawFloat = (state.yawFloat + 2) % 256;
         state.dirty = true;
       }
+      if (isVfxAnimating()) {
+        state.vfxPhaseFloat = (state.vfxPhaseFloat + 4) % 256;
+        state.dirty = true;
+      }
       if (state.dirty) {
         renderFrameNow();
       }
@@ -620,6 +817,10 @@ function tick(ts) {
   } else {
     if (state.autoOrbit) {
       state.yawFloat = (state.yawFloat + 14.5 * dtSec) % 256;
+      state.dirty = true;
+    }
+    if (isVfxAnimating()) {
+      state.vfxPhaseFloat = (state.vfxPhaseFloat + 4 * activeHwFps() * dtSec) % 256;
       state.dirty = true;
     }
     if (state.dirty) {
@@ -652,7 +853,7 @@ function applyRomMetrics(rm) {
       fillEl.style.width = `${Math.min(100, (bytes / 512) * 100)}%`;
     };
     updateBar(ic.block0_init_cam, el.icacheB0Val, el.icacheB0Fill);
-    updateBar(ic.block1_transform_sort, el.icacheB1Val, el.icacheB1Fill);
+    updateBar(ic.block1_transform_off ?? ic.block1_transform_sort, el.icacheB1Val, el.icacheB1Fill);
     updateBar(ic.block2_raster_plot, el.icacheB2Val, el.icacheB2Fill);
   }
 }

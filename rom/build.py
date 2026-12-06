@@ -95,6 +95,56 @@ def repack_bank_aligned_splats(splats_data: bytes, scene_filter: str | None = No
     return out
 
 
+def build_light_remap_blob(packed_splats: bytes) -> bytes:
+    """Build Bank $41:$2000 LIGHT_REMAP table (1024 B per scene: 3x256 B active + 256 B pad)
+    matching VFX_SPEC.md §2 bit-for-bit."""
+    _, _, n_scenes, _, _, _, _ = struct.unpack_from("<4sHHHHHH", packed_splats, 0)
+    assert n_scenes <= 4, f"Too many scenes ({n_scenes}) for 4KB LIGHT_REMAP slot"
+    out = bytearray()
+    for s in range(n_scenes):
+        _, _, _, pal_off, _, _ = struct.unpack_from("<16sHHIII", packed_splats, 16 + s * 32)
+        pal = struct.unpack_from("<256H", packed_splats, pal_off)
+        rgbs = [
+            (((c & 31) << 3) | ((c & 31) >> 2),
+             ((((c >> 5) & 31) << 3) | (((c >> 5) & 31) >> 2)),
+             ((((c >> 10) & 31) << 3) | (((c >> 10) & 31) >> 2)))
+            for c in pal
+        ]
+        bands = [bytearray(256) for _ in range(3)]
+        for b in range(3):
+            for c in range(4):
+                bands[b][c] = c
+        for c in range(4, 256):
+            r, g, b_col = rgbs[c]
+            targets = (
+                ((r * 76) >> 8, (g * 82) >> 8, min(255, ((b_col * 108) >> 8) + 8)),
+                ((r * 140) >> 8, (g * 146) >> 8, min(255, ((b_col * 164) >> 8) + 4)),
+                (
+                    min(255, ((r * 370) >> 8) + 44),
+                    min(255, ((g * 364) >> 8) + 40),
+                    min(255, ((b_col * 340) >> 8) + 30),
+                ),
+            )
+            for b_idx, (tr, tg, tb) in enumerate(targets):
+                best_k = c
+                best_dist = 1 << 60
+                for k in range(4, 256):
+                    rk, gk, bk = rgbs[k]
+                    dr = rk - tr
+                    dg = gk - tg
+                    db = bk - tb
+                    dist = 2 * dr * dr + 4 * dg * dg + 3 * db * db
+                    if dist < best_dist:
+                        best_dist = dist
+                        best_k = k
+                bands[b_idx][c] = best_k
+        out.extend(bands[0])
+        out.extend(bands[1])
+        out.extend(bands[2])
+        out.extend(bytes(256))  # pad to 1024B alignment ($0400/scene)
+    return bytes(out)
+
+
 def build_rom(splats_path: str, out_sfc: str, scene_filter: str | None = None) -> None:
     os.makedirs(OUT_DIR, exist_ok=True)
 
@@ -134,20 +184,32 @@ def build_rom(splats_path: str, out_sfc: str, scene_filter: str | None = None) -
                             pass
     for blk, start_lbl, end_lbl in [
         ("Cache Block 0 (Init/Clear/CamR)", "GsuMain", "GsuBlock0End"),
-        ("Cache Block 1 (Transform/Sort)", "GsuTransform", "GsuBlock1End"),
+        ("Cache Block 1 (Transform OFF)", "GsuTransform", "GsuBlock1End"),
         ("Cache Block 2 (Raster/PLOT)", "GsuRasterize", "GsuBlock2End"),
+        ("Cache Block 3 (VFX Relight)", "GsuVfxRelight", "GsuBlock3End"),
+        ("Cache Block 4 (VFX Twist)", "GsuVfxTwist", "GsuBlock4End"),
+        ("Cache Block 5 (VFX Wobble)", "GsuVfxWobble", "GsuBlock5End"),
+        ("Cache Block 6 (VFX Shatter)", "GsuVfxShatter", "GsuBlock6End"),
+        ("Cache Block 7 (VFX Slice)", "GsuVfxSlice", "GsuBlock7End"),
+        ("Cache Block 8 (VFX Morph)", "GsuVfxMorph", "GsuBlock8End"),
+        ("Cache Block 9 (Transform SRAM)", "GsuXformSram", "GsuBlock9End"),
     ]:
         if start_lbl in syms and end_lbl in syms:
             sz = syms[end_lbl][1] - syms[start_lbl][1]
             print(f"  GSU-2 {blk}: {sz} / 512 bytes ({100.0*sz/512.0:.1f}% of 512B I-cache)")
             assert sz <= 512, f"{blk} exceeded 512B I-cache: {sz} bytes"
 
-    # 4. Embed packed SPLATS.BIN linearly at file offset 0x20000 (GSU Banks $42..$43)
+    # 4. Embed LIGHT_REMAP at file offset 0x12000 (GSU Bank $41:$2000) and
+    #    packed SPLATS.BIN linearly at file offset 0x20000 (GSU Banks $42..$43)
     with open(tmp_sfc, "rb") as f:
         rom = bytearray(f.read())
     os.remove(tmp_sfc)
 
     assert len(rom) == 262144, f"Expected 256 KB ROM, got {len(rom)} bytes"
+    light_remap_blob = build_light_remap_blob(packed_splats)
+    assert len(light_remap_blob) <= 4096
+    rom[0x12000 : 0x12000 + len(light_remap_blob)] = light_remap_blob
+    print(f"  Embedded LIGHT_REMAP: {len(light_remap_blob)} bytes at $41:2000 (file 0x12000)")
     rom[0x20000 : 0x20000 + len(packed_splats)] = packed_splats
 
     # 5. Compute and patch valid SNES LoROM header checksum & complement ($7FDC..$7FDF)

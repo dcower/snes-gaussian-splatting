@@ -121,18 +121,40 @@
 
                   <div class="face-diamond" role="group" aria-label="Face buttons">
                     <button type="button" class="face-btn face-x" id="pad-x" title="Toggle Point Cloud / Gaussians (X)">X</button>
-                    <button type="button" class="face-btn face-y" disabled aria-hidden="true" tabindex="-1">Y</button>
+                    <button type="button" class="face-btn face-y" id="pad-y" title="Cycle Real-Time SuperFX VFX Mode (Y)">Y</button>
                     <button type="button" class="face-btn face-a" disabled aria-hidden="true" tabindex="-1">A</button>
                     <button type="button" class="face-btn face-b" id="pad-b" title="Reset Camera (B)">B</button>
                   </div>
                 </div>
 
                 <div class="pad-legend">
+                  <span><strong>Y</strong> FX</span>
                   <span><strong>X</strong> Points</span>
                   <span><strong>B</strong> Reset</span>
                   <span><strong>SEL</strong> Scene</span>
                   <span><strong>STA</strong> Spin</span>
                 </div>
+              </div>
+            </div>
+
+            <div class="fx-strip" aria-label="Real-time SuperFX VFX controls">
+              <div class="fx-bar">
+                <span class="fx-tag" title="Press Y on the SNES pad or keyboard to cycle">FX <kbd>Y</kbd></span>
+                <div class="fx-pills" id="fx-pills" role="tablist" aria-label="SuperFX VFX modes">
+                  <button type="button" class="fx-pill active" data-vfx="0" role="tab" aria-selected="true">Clean</button>
+                  <button type="button" class="fx-pill" data-vfx="1" role="tab" aria-selected="false">Relight</button>
+                  <button type="button" class="fx-pill" data-vfx="2" role="tab" aria-selected="false">Twist</button>
+                  <button type="button" class="fx-pill" data-vfx="3" role="tab" aria-selected="false">Wobble</button>
+                  <button type="button" class="fx-pill" data-vfx="4" role="tab" aria-selected="false">Shatter</button>
+                  <button type="button" class="fx-pill" data-vfx="5" role="tab" aria-selected="false">Slice</button>
+                  <button type="button" class="fx-pill" data-vfx="6" role="tab" aria-selected="false">Morph</button>
+                </div>
+              </div>
+              <div class="fx-tune" id="fx-tune" hidden>
+                <label class="fx-tune-label" id="fx-tune-label" for="fx-tune-slider">Light Angle</label>
+                <input type="range" class="studio-range fx-range" id="fx-tune-slider" min="-128" max="127" step="1" value="0" />
+                <span class="mono fx-tune-val" id="fx-tune-val">Auto</span>
+                <button type="button" class="fx-auto-btn active" id="fx-tune-auto" aria-pressed="true">Auto</button>
               </div>
             </div>
 
@@ -147,10 +169,16 @@
                 <button type="button" class="seg-btn" id="btn-cadence-60">60 FPS</button>
               </div>
 
-              <button type="button" class="toggle-chip" id="btn-crt-toggle" aria-pressed="false">
-                <span class="toggle-dot"></span>
-                <span>Scanlines</span>
-              </button>
+              <div class="display-chips">
+                <button type="button" class="toggle-chip" id="btn-tint-toggle" aria-pressed="false" title="Cycle 60 FPS VBlank CGRAM palette tint (Off / Hologram / Thermal)">
+                  <span class="toggle-dot"></span>
+                  <span id="tint-label">Tint</span>
+                </button>
+                <button type="button" class="toggle-chip" id="btn-crt-toggle" aria-pressed="false">
+                  <span class="toggle-dot"></span>
+                  <span>Scanlines</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -191,7 +219,7 @@
 
             <p class="key-hints">
               Drag to orbit · Scroll or pinch to zoom · Double-click to reset ·
-              <kbd>←↑↓→</kbd> <kbd>X</kbd> <kbd>Space</kbd> <kbd>1–4</kbd>
+              <kbd>←↑↓→</kbd> <kbd>Y</kbd> <kbd>X</kbd> <kbd>Space</kbd> <kbd>1–4</kbd>
             </p>
           </div>
         </div>
@@ -327,6 +355,47 @@
                 opaque writes into soft volumetric shading and translucent edges.
               </p>
             </article>
+          </div>
+        </div>
+
+        <!-- Zero-Bloat 2-Byte Normal Packing Hardware Callout -->
+        <div class="panel vfx-trick-panel" aria-label="2-byte padding normal packing for real-time SuperFX VFX">
+          <div class="vfx-trick-head">
+            <div>
+              <div class="rot-kicker">Zero Extra ROM Bytes</div>
+              <h3 class="vfx-trick-title">2 free padding bytes per splat &rarr; real-time 3D relighting &amp; VFX</h3>
+            </div>
+            <span class="panel-note">12 B / splat · 0 B added</span>
+          </div>
+          <p class="vfx-trick-copy">
+            Every 12-byte splat in <code>splats.bin</code> already ended with <strong>2 unused alignment bytes (<code>10..11</code>)</strong>.
+            We packed a quantized <code>5-5-5</code> outward 3D surface normal into those two free bytes.
+            In <code>FX: Clean</code> the SuperFX skips them completely (bit-exact original render); press <code>Y</code> and the GSU-2
+            runs real-time directional relighting against a deterministic <code>3&times;256</code> shadow/highlight remap of each scene's existing palette—plus
+            five <code>SIN_LUT</code> integer 3D geometry shaders (<code>Twist</code>, <code>Wobble</code>, <code>Shatter</code>, <code>Slice</code>, <code>Morph</code>),
+            each fitting inside a <code>&le; 512 B</code> instruction-cache block.
+          </p>
+          <div class="splat-bytes-bar" role="img" aria-label="12-byte splat record showing bytes 10 to 11 carrying packed 5-5-5 surface normals">
+            <div class="sb-cell">
+              <span class="sb-off">0..5</span>
+              <span class="sb-val">x, y, z (3&times;i16)</span>
+            </div>
+            <div class="sb-cell">
+              <span class="sb-off">6..7</span>
+              <span class="sb-val">radius (i16)</span>
+            </div>
+            <div class="sb-cell sb-sm">
+              <span class="sb-off">8</span>
+              <span class="sb-val">color</span>
+            </div>
+            <div class="sb-cell sb-sm">
+              <span class="sb-off">9</span>
+              <span class="sb-val">op</span>
+            </div>
+            <div class="sb-cell sb-highlight">
+              <span class="sb-off">10..11 · formerly pad</span>
+              <span class="sb-val">[1 | nz<sub>5</sub> | ny<sub>5</sub> | nx<sub>5</sub>]</span>
+            </div>
           </div>
         </div>
 
@@ -779,8 +848,8 @@
                   <span>1. Compact splats</span>
                   <span>12 bytes each</span>
                 </div>
-                <code>i16 x,y,z · i16 r · u8 color · u8 opacity</code>
-                <p>All four scenes and their 256-color palettes fit in ~60 KB of ROM.</p>
+                <code>i16 x,y,z · i16 r · u8 col · u8 op · u16 nrm</code>
+                <p>All four scenes, 256-color palettes, and packed 5-5-5 normals fit in 59.9 KB of ROM.</p>
               </div>
               <div class="math-item">
                 <div class="math-item-head">
@@ -937,7 +1006,7 @@
             <h3><code>snes_3dgs.sfc</code> — All 4 scenes</h3>
             <p>
               256 KB SuperFX ROM. Boots in <code>bsnes</code>, <code>Mesen</code>, <code>Snes9x</code>, and on real
-              hardware via FXPAK Pro. Press <code>SELECT</code> to switch scenes and <code>X</code> for point-cloud mode.
+              hardware via FXPAK Pro. Press <code>SELECT</code> to switch scenes, <code>Y</code> for 6 real-time VFX modes, and <code>X</code> for point-cloud mode.
             </p>
           </div>
           <a class="btn-primary" href="./rom/out/snes_3dgs.sfc" download="snes_3dgs.sfc">

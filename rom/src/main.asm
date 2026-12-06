@@ -51,6 +51,20 @@ lorom
 !CUR_PALBANK = $38      ; active specimen palette ROM bank ($42..$43)
 !HDMA_EN     = $3A      ; $1E when WRAM CGRAM HDMA active, $00 during V-IRQ DMA
 !ZOOM_PIP    = $3C      ; active right-rail zoom meter row (0..7)
+!TEL_VFX_MODE = $3E     ; displayed VFX mode (0..6, synced at buffer flip!)
+!TEL_VFX_PH  = $40      ; displayed VFX phase (0..255, synced at buffer flip!)
+!VFX_MODE    = $42      ; next/active VFX mode (0=OFF, 1..6=VFX)
+!VFX_PHASE   = $44      ; next/active VFX phase (0..255)
+!NEXT_SCENE  = $46      ; (TEL_SCENE + 1) % NUM_SCENES (MORPH target)
+!NEXT_NSPLATS = $48     ; Scene B splat count
+!NEXT_SPLOFF = $4A      ; Scene B splats offset
+!NEXT_SPLBANK = $4C     ; Scene B splats bank
+!NEXT_PALOFF = $4E      ; Scene B palette offset
+!NEXT_PALBANK = $50     ; Scene B palette bank
+!CUR_PAL_SC  = $52      ; scene index currently loaded in CGRAM
+!WANT_PAL_SC = $54      ; scene index palette wanted on next display flip
+!ACT_PALOFF  = $56      ; active palette offset for BuildHdmaPalTables
+!ACT_PALBANK = $58      ; active palette bank for BuildHdmaPalTables
 !HUD_ROW_BUF = $0300    ; 64-byte (32-tile) staging buffer in WRAM for HUD DMA
 !SCENE_PAL12 = $0340    ; 24-byte copy of active scene CGRAM 4..15 for HDMA restore
 !HDMA_CH1    = $0400    ; 64B WRAM HDMA table for CGRAM 4..6 (Channel 1)
@@ -278,6 +292,10 @@ Reset:
     stz !TEL_YAW
     stz !TEL_PITCH
     stz !RENDER_MODE
+    stz !VFX_MODE
+    stz !VFX_PHASE
+    stz !TEL_VFX_MODE
+    stz !TEL_VFX_PH
     lda #$0001
     sta !AUTO_ORBIT          ; Auto-turntable spin active on boot!
     stz !VR_BUF_IDX
@@ -337,7 +355,7 @@ MainLoop:
     ; 1. Read joypad & update camera / mode / specimen
     jsr HandleJoypad
 
-    ; 2. Advance auto-turntable spin AFTER boot frame 0 is displayed
+    ; 2. Advance auto-turntable spin & VFX phase AFTER boot frame 0 is displayed
     rep #$20
     lda !AUTO_ORBIT
     beq .no_auto
@@ -347,6 +365,28 @@ MainLoop:
     and #$00FF
     sta !TEL_YAW
 .no_auto:
+    lda !VFX_MODE
+    beq .no_vfx_adv
+    lda !VFX_PHASE
+    clc
+    adc #$0004
+    and #$00FF
+    sta !VFX_PHASE
+.no_vfx_adv:
+    ; Compute desired display palette scene (MORPH switches to Scene B for 65 <= phase <= 191)
+    lda !TEL_SCENE
+    sta !WANT_PAL_SC
+    lda !VFX_MODE
+    cmp #$0006
+    bne .pal_sc_ok
+    lda !VFX_PHASE
+    cmp.w #65
+    bcc .pal_sc_ok
+    cmp.w #192
+    bcs .pal_sc_ok
+    lda !NEXT_SCENE
+    sta !WANT_PAL_SC
+.pal_sc_ok:
 
     ; 3. Record start VBlank & launch SuperFX GSU-2 for next frame!
     rep #$20
@@ -412,6 +452,18 @@ LaunchGsuFrame:
     sta $70000A              ; V_SPLBANK ($42 + high word of splats_offset)
     lda !RENDER_MODE
     sta $700048              ; V_RMODE (0=Gaussian Blend, 1=Point Cloud)
+    lda !VFX_MODE
+    sta $700070              ; V_VFX_MODE (0=OFF, 1..6=VFX)
+    lda !VFX_PHASE
+    sta $700072              ; V_VFX_PHASE (0..255)
+    lda !TEL_SCENE
+    sta $700074              ; V_SCENE_IDX (0..3 for LIGHT_REMAP)
+    lda !NEXT_NSPLATS
+    sta $700076              ; V_NSPLATS_B (MORPH)
+    lda !NEXT_SPLOFF
+    sta $700078              ; V_SPLOFF_B (MORPH)
+    lda !NEXT_SPLBANK
+    sta $70007A              ; V_SPLBANK_B (MORPH)
 
     ; Configure GSU-2 registers & give bus to GSU (RON=1, RAN=1)
     sep #$20
@@ -510,7 +562,7 @@ DmaFramebufferAndSwap:
     lda #$01
     sta $420B
 
-    ; Flip display buffer & update Row 24 HUD while still blanked (~scanline 8)!
+    ; Flip display buffer, sync VFX telemetry & atomic MORPH palette swap while still blanked!
     lda !VR_BUF_IDX
     bne .show_buf_b
     lda #$60
@@ -519,6 +571,45 @@ DmaFramebufferAndSwap:
     lda #$63
 .set_bg12:
     sta $210B
+    rep #$20
+    lda !VFX_MODE
+    sta !TEL_VFX_MODE
+    lda !VFX_PHASE
+    sta !TEL_VFX_PH
+    lda !WANT_PAL_SC
+    cmp !CUR_PAL_SC
+    beq .no_palswap
+    sta !CUR_PAL_SC
+    cmp !TEL_SCENE
+    beq .use_pal_a
+    lda !NEXT_PALOFF
+    sta !ACT_PALOFF
+    lda !NEXT_PALBANK
+    sta !ACT_PALBANK
+    bra .do_palswap
+.use_pal_a:
+    lda !CUR_PALOFF
+    sta !ACT_PALOFF
+    lda !CUR_PALBANK
+    sta !ACT_PALBANK
+.do_palswap:
+    ; DMA 512 bytes of active palette -> CGRAM $00 & rebuild WRAM HDMA restore tables!
+    sep #$20
+    stz $2121
+    rep #$20
+    lda #$2200
+    sta $4300
+    lda !ACT_PALOFF
+    sta $4302
+    lda #512
+    sta $4305
+    sep #$20
+    lda !ACT_PALBANK
+    sta $4304
+    lda #$01
+    sta $420B
+    jsr BuildHdmaPalTables
+.no_palswap:
     jsr DmaHudStatsRow
     sep #$20
     lda #$1E                 ; Re-arm WRAM CGRAM HDMA for next VBlank!
@@ -738,10 +829,23 @@ HandleJoypad:
     ; X ($0040): toggle Splat-Center Point Cloud (PTS) vs Full Gaussian Blend (GAUS)!
     lda !JOY_NEW
     and #$0040
-    beq .chk_select
+    beq .chk_y
     lda !RENDER_MODE
     eor #$0001
     sta !RENDER_MODE
+.chk_y:
+    ; Y ($4000): cycle real-time SuperFX 3DGS VFX mode (0..6 -> 0)!
+    lda !JOY_NEW
+    and #$4000
+    beq .chk_select
+    lda !VFX_MODE
+    inc a
+    cmp #$0007
+    bcc .set_vfx
+    lda #$0000
+.set_vfx:
+    sta !VFX_MODE
+    stz !VFX_PHASE
 .chk_select:
     ; Select ($2000): switch specimen!
     lda !JOY_NEW
@@ -754,6 +858,11 @@ HandleJoypad:
     lda #$0000
 .set_sc:
     sta !TEL_SCENE
+    lda !VFX_MODE
+    cmp #$0006
+    bne .sel_load
+    stz !VFX_PHASE           ; restart morph cleanly from newly selected scene!
+.sel_load:
     jsr WaitVBlank
     jsr LoadActiveScene
 .joy_done:
@@ -783,13 +892,13 @@ InitHdmaRegs:
 ; (y=179..223) while keeping exact scene CGRAM 0..255 on Viewport (y=45..176)!
 ; ============================================================================
 BuildHdmaPalTables:
-    ; Copy 24 bytes of active scene's CGRAM 4..15 -> WRAM !SCENE_PAL12
+    ; Copy 24 bytes of active palette's CGRAM 4..15 -> WRAM !SCENE_PAL12
     rep #$20
-    lda !CUR_PALOFF
+    lda !ACT_PALOFF
     clc : adc #$0008
     sta !TMP2
     sep #$20
-    lda !CUR_PALBANK
+    lda !ACT_PALBANK
     sta !TMP2+2
     ldy #$0000
 .cp_scpal:
@@ -862,14 +971,42 @@ LoadActiveScene:
     sta !CUR_NSPLATS
     lda $420014,x
     sta !CUR_PALOFF
+    sta !ACT_PALOFF
     lda $420016,x
     clc : adc #$0042
     sta !CUR_PALBANK
+    sta !ACT_PALBANK
     lda $420018,x
     sta !CUR_SPLOFF
     lda $42001A,x
     clc : adc #$0042
     sta !CUR_SPLBANK
+
+    ; Preload next scene metadata for Mode 6 (MORPH): next = (scene + 1) % NUM_SCENES
+    lda !TEL_SCENE
+    sta !CUR_PAL_SC
+    sta !WANT_PAL_SC
+    inc a
+    cmp !NUM_SCENES
+    bcc .nxt_ok
+    lda #$0000
+.nxt_ok:
+    sta !NEXT_SCENE
+    asl : asl : asl : asl : asl
+    clc : adc.w #16
+    tax
+    lda $420010,x
+    sta !NEXT_NSPLATS
+    lda $420014,x
+    sta !NEXT_PALOFF
+    lda $420016,x
+    clc : adc #$0042
+    sta !NEXT_PALBANK
+    lda $420018,x
+    sta !NEXT_SPLOFF
+    lda $42001A,x
+    clc : adc #$0042
+    sta !NEXT_SPLBANK
 
     ; DMA 512 bytes (256 BGR555 colors) from CUR_PALBANK:CUR_PALOFF -> CGRAM $00
     sep #$20
@@ -1112,30 +1249,33 @@ DrawStaticHud:
     jsr DrawPanelTopBevel
 
     ; ---- Footer Row 25 ($7720..$773F): Iconified Colored SNES Button Controls ----
-    ; Cols 1..30: [D-PAD]ORBIT [L][R]ZOOM [X]PTS [SEL]NEXT [B]RST
+    ; Cols 1..30: [D-PAD]ORB [L][R]ZM [Y]FX [X]PTS [SEL]NEXT [B]RST
     lda #$7720
     sta $2116
     lda #$20D6               ; col 0: panel left cap
     sta $2118
     lda #$20DD               ; col 1: [D-PAD] cross icon
     sta $2118
-    ldx #HudCtrlOrbit : jsr StreamStrSilver ; cols 2..7: "ORBIT "
-    lda #$20E1               ; col 8: [L] lavender shoulder cap
+    ldx #HudCtrlOrb  : jsr StreamStrSilver ; cols 2..5: "ORB "
+    lda #$20E1               ; col 6: [L] lavender shoulder cap
     sta $2118
-    lda #$20E2               ; col 9: [R] lavender shoulder cap
+    lda #$20E2               ; col 7: [R] lavender shoulder cap
     sta $2118
-    ldx #HudCtrlZoom  : jsr StreamStrSilver ; cols 10..14: "ZOOM "
+    ldx #HudCtrlZm   : jsr StreamStrSilver ; cols 8..10: "ZM "
+    lda #$20F7               ; col 11: [Y] SuperFX gold circle button!
+    sta $2118
+    ldx #HudCtrlFx   : jsr StreamStrGold   ; cols 12..14: "FX " (gold highlight!)
     lda #$20E0               ; col 15: [X] sky-blue circle button
     sta $2118
-    ldx #HudCtrlPts   : jsr StreamStrSilver ; cols 16..19: "PTS "
+    ldx #HudCtrlPts  : jsr StreamStrSilver ; cols 16..19: "PTS "
     lda #$20E3               ; col 20: [SEL left]
     sta $2118
     lda #$20E4               ; col 21: [SEL right]
     sta $2118
-    ldx #HudCtrlNext  : jsr StreamStrSilver ; cols 22..26: "NEXT "
+    ldx #HudCtrlNext : jsr StreamStrSilver ; cols 22..26: "NEXT "
     lda #$20DF               ; col 27: [B] coral-red circle button
     sta $2118
-    ldx #HudCtrlRst   : jsr StreamStrSilver ; cols 28..30: "RST"
+    ldx #HudCtrlRst  : jsr StreamStrSilver ; cols 28..30: "RST"
     lda #$20D7               ; col 31: panel right cap
     sta $2118
 
@@ -1193,7 +1333,7 @@ StreamStrCommon:
 
 ; ============================================================================
 ; BuildHudStatsRow & DmaHudStatsRow: Row 24 live telemetry on dark slate panel!
-;   [LED] 06 FPS | Y 000  P +00  Z 20   [GAUS] / [PTS]
+;   [LED]06FPS|Y000 P+00|FX:LIGHT [GAUS] / [PTS]
 ; ============================================================================
 BuildHudStatsRow:
     rep #$30
@@ -1219,49 +1359,89 @@ BuildHudStatsRow:
 .led_st:
     sta !HUD_ROW_BUF+2       ; col 1
 
-    ; Cols 2..3: FPS (2 digits, pure white), Col 4: space, Cols 5..7: "FPS" (ice-silver)
+    ; Cols 2..3: FPS (2 digits, pure white), Cols 4..6: "FPS" (ice-silver)
     lda !TEL_FPS
     ldy.w #4                 ; col 2
     jsr WriteDec2
-    lda.w #('F'-$20)|$2080 : sta !HUD_ROW_BUF+10  ; col 5
-    lda.w #('P'-$20)|$2080 : sta !HUD_ROW_BUF+12  ; col 6
-    lda.w #('S'-$20)|$2080 : sta !HUD_ROW_BUF+14  ; col 7
+    lda.w #('F'-$20)|$2080 : sta !HUD_ROW_BUF+8   ; col 4
+    lda.w #('P'-$20)|$2080 : sta !HUD_ROW_BUF+10  ; col 5
+    lda.w #('S'-$20)|$2080 : sta !HUD_ROW_BUF+12  ; col 6
 
-    ; Col 8: Engraved vertical divider
+    ; Col 7: Engraved vertical divider
     lda #$20DB               ; Tile 219
-    sta !HUD_ROW_BUF+16      ; col 8
+    sta !HUD_ROW_BUF+14      ; col 7
 
-    ; Col 9: "Y" (silver) + Cols 10..12: YAW (3 digits, white)
-    lda.w #('Y'-$20)|$2080 : sta !HUD_ROW_BUF+18  ; col 9
+    ; Col 8: "Y" (silver) + Cols 9..11: YAW (3 digits, white)
+    lda.w #('Y'-$20)|$2080 : sta !HUD_ROW_BUF+16  ; col 8
     lda !TEL_YAW
-    ldy.w #20                ; col 10
+    ldy.w #18                ; col 9
     jsr WriteDec3
 
-    ; Col 14: "P" (silver) + Cols 15..17: PITCH (+/-00, white)
-    lda.w #('P'-$20)|$2080 : sta !HUD_ROW_BUF+28  ; col 14
+    ; Col 13: "P" (silver) + Cols 14..16: PITCH (+/-00, white)
+    lda.w #('P'-$20)|$2080 : sta !HUD_ROW_BUF+26  ; col 13
     lda !TEL_PITCH
     bpl .p_pos
     eor #$FFFF : inc a
     pha
     lda.w #('-'-$20)|$2000
-    sta !HUD_ROW_BUF+30      ; col 15
+    sta !HUD_ROW_BUF+28      ; col 14
     pla
     bra .p_num
 .p_pos:
     pha
     lda.w #('+'-$20)|$2000
-    sta !HUD_ROW_BUF+30      ; col 15
+    sta !HUD_ROW_BUF+28      ; col 14
     pla
 .p_num:
-    ldy.w #32                ; col 16
+    ldy.w #30                ; col 15
     jsr WriteDec2
 
-    ; Col 19: "Z" (silver) + Cols 20..21: ZOOM (2 digits, white)
-    lda.w #('Z'-$20)|$2080 : sta !HUD_ROW_BUF+38  ; col 19
-    lda !CUR_CAMDIST
-    lsr : lsr : lsr : lsr : lsr : lsr : lsr : lsr : lsr : lsr ; / 1024
-    ldy.w #40                ; col 20
-    jsr WriteDec2
+    ; Col 17: Engraved vertical divider
+    lda #$20DB
+    sta !HUD_ROW_BUF+34      ; col 17
+
+    ; Cols 18..25: "FX:" + 5-char active VFX badge (silver when OFF, gold when active!)
+    lda !VFX_MODE
+    beq .fx_lbl_off
+    lda.w #('F'-$20)|$2000 : sta !HUD_ROW_BUF+36  ; col 18 (white when active)
+    lda.w #('X'-$20)|$2000 : sta !HUD_ROW_BUF+38  ; col 19
+    lda.w #(':'-$20)|$2080 : sta !HUD_ROW_BUF+40  ; col 20
+    lda #$2040                                     ; gold bank for active VFX name!
+    bra .fx_lbl_go
+.fx_lbl_off:
+    lda.w #('F'-$20)|$2080 : sta !HUD_ROW_BUF+36  ; col 18 (silver when OFF)
+    lda.w #('X'-$20)|$2080 : sta !HUD_ROW_BUF+38  ; col 19
+    lda.w #(':'-$20)|$2080 : sta !HUD_ROW_BUF+40  ; col 20
+    lda #$2080                                     ; silver bank for "OFF  "
+.fx_lbl_go:
+    sta !TMP0
+    ; x = VFX_MODE * 5 -> VfxBadgeTable + x
+    lda !VFX_MODE
+    asl : asl
+    clc : adc !VFX_MODE
+    tax
+    ldy.w #42                ; col 21 = byte offset 42
+    lda #$0005
+    sta !TMP1
+.fx_ch_lp:
+    sep #$20
+    lda VfxBadgeTable,x
+    cmp #$20
+    beq .fx_ch_sp
+    sec : sbc #$20
+    rep #$20
+    and #$003F
+    ora !TMP0
+    bra .fx_ch_st
+.fx_ch_sp:
+    rep #$20
+    lda #$2040               ; solid dark slate panel fill
+.fx_ch_st:
+    sta !HUD_ROW_BUF,y
+    inx
+    iny : iny
+    dec !TMP1
+    bne .fx_ch_lp
 
     ; Compute right-rail zoom pip row (0..7) from CUR_CAMDIST (12288..26624)
     lda !CUR_CAMDIST
@@ -1276,23 +1456,19 @@ BuildHudStatsRow:
 .zp_st:
     sta !ZOOM_PIP
 
-    ; Col 24: Engraved vertical divider
-    lda #$20DB
-    sta !HUD_ROW_BUF+48      ; col 24
-
-    ; Cols 26..29: 4-Tile Illuminated Hardware Mode Pill ([GAUS] emerald vs [PTS] sky-blue!)
+    ; Cols 27..30: 4-Tile Illuminated Hardware Mode Pill ([GAUS] emerald vs [PTS] sky-blue!)
     lda !RENDER_MODE
     bne .mode_pts
-    lda #$20EB : sta !HUD_ROW_BUF+52 ; col 26
-    lda #$20EC : sta !HUD_ROW_BUF+54 ; col 27
-    lda #$20ED : sta !HUD_ROW_BUF+56 ; col 28
-    lda #$20EE : sta !HUD_ROW_BUF+58 ; col 29
+    lda #$20EB : sta !HUD_ROW_BUF+54 ; col 27
+    lda #$20EC : sta !HUD_ROW_BUF+56 ; col 28
+    lda #$20ED : sta !HUD_ROW_BUF+58 ; col 29
+    lda #$20EE : sta !HUD_ROW_BUF+60 ; col 30
     rts
 .mode_pts:
-    lda #$20EF : sta !HUD_ROW_BUF+52 ; col 26
-    lda #$20F0 : sta !HUD_ROW_BUF+54 ; col 27
-    lda #$20F1 : sta !HUD_ROW_BUF+56 ; col 28
-    lda #$20F2 : sta !HUD_ROW_BUF+58 ; col 29
+    lda #$20EF : sta !HUD_ROW_BUF+54 ; col 27
+    lda #$20F0 : sta !HUD_ROW_BUF+56 ; col 28
+    lda #$20F1 : sta !HUD_ROW_BUF+58 ; col 29
+    lda #$20F2 : sta !HUD_ROW_BUF+60 ; col 30
     rts
 
 WriteDec4:
@@ -1390,11 +1566,20 @@ HudHdmaPal:
 
 HudBrandA:    db "SUPER FX2", 0
 HudBrandB:    db "2026 RELICS", 0
-HudCtrlOrbit: db "ORBIT ", 0
-HudCtrlZoom:  db "ZOOM ", 0
+HudCtrlOrb:   db "ORB ", 0
+HudCtrlZm:    db "ZM ", 0
+HudCtrlFx:    db "FX ", 0
 HudCtrlPts:   db "PTS ", 0
 HudCtrlNext:  db "NEXT ", 0
 HudCtrlRst:   db "RST", 0
+VfxBadgeTable:
+    db "OFF  "
+    db "LIGHT"
+    db "TWIST"
+    db "WOBBL"
+    db "SHATR"
+    db "SLICE"
+    db "MORPH"
 
 ; ============================================================================
 ; Relocatable WRAM Routines (copied to $7E:0200 — runs while SuperFX RON=1!)

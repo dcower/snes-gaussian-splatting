@@ -806,15 +806,15 @@ def generate_hud_font(out_path: str) -> None:
 
     # ---- Tiles 247..255: Spare / Extra Icons to pad exact 256 tiles (8,192 B) ----
     extra_pad = [
-        # 247 ($F7): [Y] Mint/Gold Button
+        # 247 ($F7): [Y] SuperFX Gold SNES Button (2=gold, E=copper shadow, 1=white Y)
         [
-            "44888844",
-            "48188184",
-            "88188188",
-            "88811888",
-            "88818888",
-            "49919995",
-            "44999954",
+            "44222244",
+            "42122124",
+            "22122122",
+            "22211222",
+            "22212222",
+            "4EE1EEE5",
+            "44EEEE54",
             "44455544",
         ],
     ]

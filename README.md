@@ -6,6 +6,28 @@ Real-time 3D Gaussian Splatting trained in PyTorch, quantized with Bayer-dither-
 
 Every frame runs in 16-bit fixed point inside the GSU-2's 512-byte instruction cache: `FMULT` camera transform, O(N) 256-bucket radix sort in 64 KB cartridge SRAM, and 256-color SNES Mode 3 rasterization via hardware `PLOT` with 4×4 Bayer dithering.
 
+## Real-time SuperFX VFX (`Y` button)
+
+Every 12-byte splat in `ml/out/splats.bin` originally ended with **2 unused alignment bytes (`10..11`)**. Packing a quantized `5-5-5` outward 3D surface normal into those two free bytes adds **0 extra bytes to `splats.bin`** while unlocking 6 real-time SuperFX VFX modes (full bit-exact integer spec in [`rom/VFX_SPEC.md`](rom/VFX_SPEC.md)):
+
+| Mode | SNES HUD | Effect |
+| --- | --- | --- |
+| **Clean** *(default)* | `FX:OFF` | Untouched original 3DGS (`0.000000` MAE vs `SPEC.md` v1) |
+| **Relight** | `FX:LIGHT` | Orbiting 3D directional light (`dot(normal, L)`) remapping each splat through a deterministic `3×256` shadow/highlight table of the scene's existing palette |
+| **Twist** | `FX:TWIST` | 3D tornado helix rotation around Y using `SIN_LUT` + `FMULT; ROL` |
+| **Wobble** | `FX:WOBBL` | Dual-axis `SIN_LUT` jelly wave displacement + breathing splat radius |
+| **Shatter** | `FX:SHATR` | Radial explosion, vortex swirl, shard shrink, and magnetic reassembly |
+| **Slice** | `FX:SLICE` | Animated MRI Y-clipping plane with glowing white/gold cut edges |
+| **Morph** | `FX:MORPH` | 3D particle morph between consecutive scenes with atomic VBlank palette swap and midpoint stardust flash |
+
+Press **`Y`** on the SNES joypad (or click any pill in the browser `FX` bar) to cycle modes. In the browser demo, `Relight` and `Slice` also expose interactive light-angle and slice-height sliders alongside optional 60 FPS VBlank BGR555 palette tints (`Hologram` and `Thermal`).
+
+<p align="center">
+  <img src="rom/out/vfx_showcase_bsnes.gif" alt="Real-time SuperFX 3DGS VFX showcase running in bsnes" width="512" />
+</p>
+
+![All 6 SuperFX VFX modes captured in bsnes](rom/out/vfx_grid_bsnes.png)
+
 ## Running in `bsnes`
 
 Recorded directly from `bsnes` booting [`rom/out/snes_3dgs.sfc`](rom/out/snes_3dgs.sfc) at 1× NTSC SuperFX speed (~6.8–8.0 FPS in Gaussian mode, ~10–15 FPS when `X` toggles point-cloud mode):
@@ -51,9 +73,9 @@ Trained on 48 orbit views and evaluated on 16 held-out views (`160×128`). Smoot
 
 ## Repository layout
 
-- [`index.html`](index.html) + [`web/`](web/) — Interactive GitHub Pages demo running the exact fixed-point GSU-2 pipeline in the browser.
-- [`ml/`](ml/) ([`ml/README.md`](ml/README.md), [`ml/SPEC.md`](ml/SPEC.md)) — PyTorch 3DGS trainer, Smooth-STE Bayer-QAT, bit-exact reference renderer (`ref_render.py`), asset setup notes ([`ml/assets_3d/README.md`](ml/assets_3d/README.md)), and `out/splats.bin`.
-- [`rom/`](rom/) ([`rom/README.md`](rom/README.md)) — 65C816 Mode 3 shell (`src/main.asm`), SuperFX GSU-2 engine (`src/gsu_3dgs.asm`, 3 I-cache blocks `207 B / 328 B / 454 B`), ROM builder, headless `bsnes`/`snes9x` verifier, and bootable `.sfc` cartridges in `rom/out/`.
+- [`index.html`](index.html) + [`web/`](web/) — Interactive GitHub Pages demo running the exact fixed-point GSU-2 pipeline and all 6 real-time VFX modes in the browser.
+- [`ml/`](ml/) ([`ml/README.md`](ml/README.md), [`ml/SPEC.md`](ml/SPEC.md)) — PyTorch 3DGS trainer, Smooth-STE Bayer-QAT, normal packer (`pack_splats.py`), bit-exact reference renderer (`ref_render.py`), asset setup notes ([`ml/assets_3d/README.md`](ml/assets_3d/README.md)), and `out/splats.bin`.
+- [`rom/`](rom/) ([`rom/README.md`](rom/README.md), [`rom/VFX_SPEC.md`](rom/VFX_SPEC.md)) — 65C816 Mode 3 shell (`src/main.asm`), SuperFX GSU-2 engine (`src/gsu_3dgs.asm`), ROM builder, headless `bsnes`/`snes9x` verifier, and bootable `.sfc` cartridges in `rom/out/`.
 
 ## Quick start
 
