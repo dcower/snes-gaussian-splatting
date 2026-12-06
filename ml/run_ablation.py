@@ -1,6 +1,6 @@
 """
 Run the full splat-count & quantization ablation (256 -> 512 -> 768 -> 1024 -> 2048
-isotropic + 1024 anisotropic FP32 reference) for CYBERTRUCK & ICED BOBA on MPS,
+isotropic + 1024 anisotropic FP32 reference) for VISION PRO & ICED BOBA on MPS,
 merging cleanly with the exported 768-splat run in `out/metrics.json` without
 modifying `out/splats.bin` or `out/golden_manifest.json`.
 """

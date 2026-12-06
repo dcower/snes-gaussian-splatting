@@ -126,6 +126,17 @@ def main() -> None:
                 for slug, sc_m in data["scenes"].items():
                     if slug in wanted_slugs:
                         merged_scenes[slug] = sc_m
+            elif "scene" in data and isinstance(data["scene"], dict):
+                sc_d = data["scene"]
+                slug = sc_d.get("slug", slugify(sc_d.get("name", "")))
+                if slug in wanted_slugs:
+                    runs = sc_d["runs"] if "runs" in sc_d else ([sc_d["run"]] if "run" in sc_d else [])
+                    merged_scenes[slug] = {
+                        "name": sc_d["name"],
+                        "train_views": sc_d.get("train_views", 48),
+                        "test_views": sc_d.get("test_views", 16),
+                        "runs": runs,
+                    }
             elif "slug" in data and data["slug"] in wanted_slugs:
                 merged_scenes[data["slug"]] = {
                     "name": data["name"],

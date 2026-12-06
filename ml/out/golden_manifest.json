@@ -1,5 +1,5 @@
 {
-  "splats_bin_sha256": "e4516c6df8c797795bdf5bea89e35fba957d44ea3d477e8c460f9b00721b8077",
+  "splats_bin_sha256": "3c393782b396b87fb93ed02aa0c7c8de8104af7a83f2b38c9ae4d7d05be74a0b",
   "lut_checksums": {
     "sin_lut_sha256": "e6ba60bf7f71eb7a",
     "inv_z_lut_sha256": "0dd131111b1f0398",
@@ -14,8 +14,8 @@
       "pitch_idx": 0,
       "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y000_p000.png",
       "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y000_p000.raw",
-      "fb_sha256": "9633b1a2fcfb3afdd1e5c279b48e0992f968b7ec9749cdfaf8ae7d50b578d1af",
-      "nonzero_pixels": 3407
+      "fb_sha256": "4bf8a02e09e59cbda05595740665d7a32022223a4d8cd13a3dc647c497cf1a27",
+      "nonzero_pixels": 3312
     },
     {
       "scene": 0,
@@ -24,8 +24,8 @@
       "pitch_idx": 12,
       "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y032_p012.png",
       "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y032_p012.raw",
-      "fb_sha256": "32fc2945b04764464fb4bba43fb136761533dcb1636a9cb0e656f6349eda3cbb",
-      "nonzero_pixels": 3195
+      "fb_sha256": "be13e2149ba68dd4281e9f3d5ce2df71fbc33b3f94b295f6f5cf4243f34be93f",
+      "nonzero_pixels": 3152
     },
     {
       "scene": 0,
@@ -34,8 +34,8 @@
       "pitch_idx": 0,
       "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y064_p000.png",
       "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y064_p000.raw",
-      "fb_sha256": "4f4286840659200f713eabcb00d6813fe257331ac02a47b3ad5df1c55325f448",
-      "nonzero_pixels": 2993
+      "fb_sha256": "1c54911feea71f932c6e8c6ba5638ee39d0c110412e008cb994e07ebbac4b224",
+      "nonzero_pixels": 2989
     },
     {
       "scene": 0,
@@ -44,8 +44,8 @@
       "pitch_idx": 0,
       "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y128_p000.png",
       "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y128_p000.raw",
-      "fb_sha256": "801dce591f5c6056da6a091377933ede77f7c7f0d065b0bb0b4d3f9a001d3a57",
-      "nonzero_pixels": 3020
+      "fb_sha256": "eeea907b1d2ebe32331cfca88fd7f23b4dd3d6cec18ac2b3045ddc4b84067440",
+      "nonzero_pixels": 2989
     },
     {
       "scene": 0,
@@ -54,8 +54,8 @@
       "pitch_idx": 16,
       "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y192_p016.png",
       "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_vision_pro_y192_p016.raw",
-      "fb_sha256": "f19b013007d7ed9c261f53fcb21d2172094e336aaebea98d3ff5f1f2834d84ed",
-      "nonzero_pixels": 3514
+      "fb_sha256": "e271d432441315d6c273e59abbaaba52b9923cb6cb3f211eb236871182f27843",
+      "nonzero_pixels": 3447
     },
     {
       "scene": 1,
@@ -106,6 +106,106 @@
       "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene1_iced_boba_y192_p016.raw",
       "fb_sha256": "110927c29f28d39ab58aa1168cbaac8e09ef5b0438c162e3b50e38059a7254a9",
       "nonzero_pixels": 3149
+    },
+    {
+      "scene": 2,
+      "name": "MARIO",
+      "yaw_idx": 0,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene2_mario_y000_p000.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene2_mario_y000_p000.raw",
+      "fb_sha256": "7be6abf14c45a6e8410b9dc6b160d0a9786088514607760c61bc469f570ddf28",
+      "nonzero_pixels": 3674
+    },
+    {
+      "scene": 2,
+      "name": "MARIO",
+      "yaw_idx": 32,
+      "pitch_idx": 12,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene2_mario_y032_p012.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene2_mario_y032_p012.raw",
+      "fb_sha256": "20c8279794b01cd5831a3cafd5509308eef83c3ce1b0a9908ddfdf676f5e56f9",
+      "nonzero_pixels": 2836
+    },
+    {
+      "scene": 2,
+      "name": "MARIO",
+      "yaw_idx": 64,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene2_mario_y064_p000.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene2_mario_y064_p000.raw",
+      "fb_sha256": "daecc8cea4f8b403f49a38db64eb3698ce900bd4ac943102af5a6f5f118a0869",
+      "nonzero_pixels": 3266
+    },
+    {
+      "scene": 2,
+      "name": "MARIO",
+      "yaw_idx": 128,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene2_mario_y128_p000.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene2_mario_y128_p000.raw",
+      "fb_sha256": "313fc706e2197cf9b034e1fb959054fa3a460a0d46183417d2761ee976029d6b",
+      "nonzero_pixels": 3281
+    },
+    {
+      "scene": 2,
+      "name": "MARIO",
+      "yaw_idx": 192,
+      "pitch_idx": 16,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene2_mario_y192_p016.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene2_mario_y192_p016.raw",
+      "fb_sha256": "a1d5cc449e1a5af62c3f4177f0accc270a3a2dd0442ab8d7415969975f630a03",
+      "nonzero_pixels": 3385
+    },
+    {
+      "scene": 3,
+      "name": "LINK",
+      "yaw_idx": 0,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene3_link_y000_p000.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene3_link_y000_p000.raw",
+      "fb_sha256": "7db5863b8ae8d9bbbcc1a9587b97b262fcb4dd9dd1f86503714f5726a93f7ac7",
+      "nonzero_pixels": 1880
+    },
+    {
+      "scene": 3,
+      "name": "LINK",
+      "yaw_idx": 32,
+      "pitch_idx": 12,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene3_link_y032_p012.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene3_link_y032_p012.raw",
+      "fb_sha256": "7a125533d127b98c3f213c34ac616897760afd8752ebbba52d5dcab8eb98e967",
+      "nonzero_pixels": 1889
+    },
+    {
+      "scene": 3,
+      "name": "LINK",
+      "yaw_idx": 64,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene3_link_y064_p000.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene3_link_y064_p000.raw",
+      "fb_sha256": "0cd2f01a4f98f9173c570eedf9ee755c381640f79bdf53152b9b358544c28f0e",
+      "nonzero_pixels": 2108
+    },
+    {
+      "scene": 3,
+      "name": "LINK",
+      "yaw_idx": 128,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene3_link_y128_p000.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene3_link_y128_p000.raw",
+      "fb_sha256": "711106d530bae9adf28de70e0536ec44f9e52eadea5e6a5f933a5c26ada9b058",
+      "nonzero_pixels": 2547
+    },
+    {
+      "scene": 3,
+      "name": "LINK",
+      "yaw_idx": 192,
+      "pitch_idx": 16,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene3_link_y192_p016.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene3_link_y192_p016.raw",
+      "fb_sha256": "816951fb83264399ce18fdc415b74c486577f4f76651994a626eb15d08ac8389",
+      "nonzero_pixels": 2143
     }
   ]
 }

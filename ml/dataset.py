@@ -244,29 +244,37 @@ def eval_vision_pro(p: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.
     # Sculpted silver Fit Dial knob on the right rear of the Solo Knit Band
     d_fit_dial = sd_sphere(p_hs, (0.43, 0.025, 0.43), 0.050)
 
-    # ---- Rich PBR-style Material & Iridescent EyeSight Shading ----
-    # Front Glass: deep glossy obsidian with luminous EyeSight cyan/violet aurora shimmer!
-    col_obsidian = p.new_tensor([0.05, 0.07, 0.13])
-    col_cyan = p.new_tensor([0.14, 0.86, 1.00])
-    col_violet = p.new_tensor([0.58, 0.34, 1.00])
-    col_magenta = p.new_tensor([0.92, 0.36, 0.78])
+    # ---- Rich PBR-style Material & Vivid Prismatic Holographic EyeSight Glass ----
+    # Deep obsidian lens base with sweeping iridescent holographic spectrum:
+    # electric cyan -> vivid indigo/violet -> neon magenta -> warm prismatic gold!
+    col_obsidian = p.new_tensor([0.04, 0.05, 0.11])
+    col_cyan = p.new_tensor([0.06, 0.94, 1.00])
+    col_violet = p.new_tensor([0.56, 0.24, 1.00])
+    col_magenta = p.new_tensor([1.00, 0.24, 0.76])
+    col_gold = p.new_tensor([1.00, 0.80, 0.24])
 
-    # Soft EyeSight dual-eye iridescent glow pools + sweeping top glass horizon sheen
-    eye_l = torch.exp(-(((phi + 0.30) / 0.22) ** 2 + ((py - 0.02) / 0.11) ** 2))
-    eye_r = torch.exp(-(((phi - 0.30) / 0.22) ** 2 + ((py - 0.02) / 0.11) ** 2))
-    eyesight = torch.clamp(eye_l + eye_r, 0.0, 1.0)
-    # Sweeping iridescent diagonal sheen across the curved front glass
-    sheen_band = torch.exp(-(((py - 0.07 - 0.10 * torch.sin(phi * 2.2)) / 0.085) ** 2)) * torch.sigmoid((0.76 - aphi) * 14.0)
-    irid_t = torch.sigmoid(phi * 2.4)
-    irid_col = col_cyan * (1.0 - irid_t.unsqueeze(-1)) + col_violet * irid_t.unsqueeze(-1)
-    # Subtle warm magenta rim glint near outer curve
-    rim_m = torch.sigmoid((aphi - 0.48) * 12.0) * torch.sigmoid((0.80 - aphi) * 12.0)
+    # Sweeping holographic thin-film interference phase across curved glass (phi + diagonal y tilt)
+    holo_phase = (phi * 1.45 + py * 2.4 + 0.12 * torch.sin(phi * 5.0 - py * 6.0))
+    # Smooth 4-stop rainbow prism: cyan (-1.0) -> violet (-0.2) -> magenta (+0.45) -> gold (+1.05)
+    t_cv = torch.sigmoid((holo_phase + 0.55) * 4.5)
+    t_vm = torch.sigmoid((holo_phase - 0.10) * 4.8)
+    t_mg = torch.sigmoid((holo_phase - 0.62) * 5.0)
+    prism_col = col_cyan * (1.0 - t_cv.unsqueeze(-1)) + col_violet * t_cv.unsqueeze(-1)
+    prism_col = prism_col * (1.0 - t_vm.unsqueeze(-1)) + col_magenta * t_vm.unsqueeze(-1)
+    prism_col = prism_col * (1.0 - t_mg.unsqueeze(-1)) + col_gold * t_mg.unsqueeze(-1)
 
-    col_glass = (
-        col_obsidian
-        + irid_col * (0.58 * eyesight + 0.34 * sheen_band).unsqueeze(-1)
-        + col_magenta * (0.20 * rim_m * sheen_band).unsqueeze(-1)
-    ).clamp(0.0, 1.0)
+    # Secondary diagonal holographic caustic ribbons + bright luminous EyeSight shimmer
+    ribbon1 = torch.exp(-(((py - 0.06 - 0.11 * torch.sin(phi * 2.4 + 0.4)) / 0.11) ** 2))
+    ribbon2 = torch.exp(-(((py + 0.07 - 0.09 * torch.cos(phi * 2.8 - 0.5)) / 0.09) ** 2))
+    eye_l = torch.exp(-(((phi + 0.29) / 0.24) ** 2 + ((py - 0.01) / 0.12) ** 2))
+    eye_r = torch.exp(-(((phi - 0.29) / 0.24) ** 2 + ((py - 0.01) / 0.12) ** 2))
+    # Subtle dark obsidian bezel frame right along the outer glass edge so prism POPS!
+    inner_lens = torch.sigmoid((0.76 - aphi) * 16.0) * torch.sigmoid((y_half * 0.92 - torch.abs(py - y_mid)) * 28.0)
+    holo_intensity = torch.clamp(0.32 + 0.65 * ribbon1 + 0.45 * ribbon2 + 0.35 * (eye_l + eye_r), 0.0, 1.0) * inner_lens
+
+    col_glass = (col_obsidian * (1.0 - 0.85 * holo_intensity.unsqueeze(-1)) + prism_col * (0.95 * holo_intensity.unsqueeze(-1))).clamp(0.0, 1.0)
+    # Mark peak holographic ribbon as slightly self-luminous so it stays vibrant at all orbit angles!
+    glass_spec = torch.where(holo_intensity > 0.62, torch.full_like(d_glass, 0.99), torch.full_like(d_glass, 0.95))
 
     # Ribbed Knit Solo Loop Band: iconic heather-grey/cream ribbed weave + warm coral-orange inner trim!
     rib_wave = 0.5 + 0.5 * torch.sin(phi_back * 26.0)
@@ -287,7 +295,7 @@ def eval_vision_pro(p: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.
     # Material union
     d = d_glass
     col = col_glass
-    spec = torch.full_like(d, 0.96)
+    spec = glass_spec
 
     # Plinth cyan-violet ring
     plinth_t = torch.sigmoid(p_rot[..., 0] * 2.5)
