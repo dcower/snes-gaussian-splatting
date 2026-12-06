@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+*.pt
+*.pth
+*.npy
+*.ckpt
+*.glb
+*.gltf
+.DS_Store
