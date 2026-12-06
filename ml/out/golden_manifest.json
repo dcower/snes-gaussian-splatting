@@ -1,0 +1,111 @@
+{
+  "splats_bin_sha256": "e51ce5c6e0bd368c251adcabf5bbec52b928abd9875c6aa74eefda5453d31a77",
+  "lut_checksums": {
+    "sin_lut_sha256": "e6ba60bf7f71eb7a",
+    "inv_z_lut_sha256": "0dd131111b1f0398",
+    "gauss_lut_bytes": 5455,
+    "gauss_lut_sha256": "5419c3686b4350ea"
+  },
+  "frames": [
+    {
+      "scene": 0,
+      "name": "CYBERTRUCK",
+      "yaw_idx": 0,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y000_p000.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y000_p000.raw",
+      "fb_sha256": "7d2f3c1af5521474258e667a7812aa17ed8488128edfaf8575f850429efd73f5",
+      "nonzero_pixels": 4482
+    },
+    {
+      "scene": 0,
+      "name": "CYBERTRUCK",
+      "yaw_idx": 32,
+      "pitch_idx": 12,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y032_p012.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y032_p012.raw",
+      "fb_sha256": "0a1220ba64495187d257edc6bd7503ae9011257875a678ca6109fdbb5b4570e7",
+      "nonzero_pixels": 4731
+    },
+    {
+      "scene": 0,
+      "name": "CYBERTRUCK",
+      "yaw_idx": 64,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y064_p000.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y064_p000.raw",
+      "fb_sha256": "603d26c4e8725b0ef58c8d682b7f7833b31aecffc0400b6c586c5a9912c59ae3",
+      "nonzero_pixels": 4858
+    },
+    {
+      "scene": 0,
+      "name": "CYBERTRUCK",
+      "yaw_idx": 128,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y128_p000.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y128_p000.raw",
+      "fb_sha256": "bb80522aca53b30112243a0ce3f96531505c22a94118015e84d88543b184de5a",
+      "nonzero_pixels": 4545
+    },
+    {
+      "scene": 0,
+      "name": "CYBERTRUCK",
+      "yaw_idx": 192,
+      "pitch_idx": 16,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y192_p016.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene0_cybertruck_y192_p016.raw",
+      "fb_sha256": "7576dda32e74301996ca7d75b2a656ff2dd18fb37d0bc9f669e07d434ae6c7e2",
+      "nonzero_pixels": 4746
+    },
+    {
+      "scene": 1,
+      "name": "ICED BOBA",
+      "yaw_idx": 0,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene1_iced_boba_y000_p000.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene1_iced_boba_y000_p000.raw",
+      "fb_sha256": "c1054a2244c132d43ba68d97bfb4e29464e6e1ede0e9e3f80ab8924972731d90",
+      "nonzero_pixels": 3307
+    },
+    {
+      "scene": 1,
+      "name": "ICED BOBA",
+      "yaw_idx": 32,
+      "pitch_idx": 12,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene1_iced_boba_y032_p012.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene1_iced_boba_y032_p012.raw",
+      "fb_sha256": "509b8d5d61f2463212127be730eb4ceae80b1216db487a04bc410dfd3034996e",
+      "nonzero_pixels": 3234
+    },
+    {
+      "scene": 1,
+      "name": "ICED BOBA",
+      "yaw_idx": 64,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene1_iced_boba_y064_p000.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene1_iced_boba_y064_p000.raw",
+      "fb_sha256": "b4f96ace40c57f8f14c44f118f7a9ce28cf69068e15df115b32486c6cf84e52d",
+      "nonzero_pixels": 3316
+    },
+    {
+      "scene": 1,
+      "name": "ICED BOBA",
+      "yaw_idx": 128,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene1_iced_boba_y128_p000.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene1_iced_boba_y128_p000.raw",
+      "fb_sha256": "d28bf1dacc7c060d05065fb574542dc3be3184aa8abe6c4b4200c2198907d4dd",
+      "nonzero_pixels": 3231
+    },
+    {
+      "scene": 1,
+      "name": "ICED BOBA",
+      "yaw_idx": 192,
+      "pitch_idx": 16,
+      "png": "snes-superfx-3dgs/ml/out/ref_frames/scene1_iced_boba_y192_p016.png",
+      "raw": "snes-superfx-3dgs/ml/out/ref_frames/scene1_iced_boba_y192_p016.raw",
+      "fb_sha256": "110927c29f28d39ab58aa1168cbaac8e09ef5b0438c162e3b50e38059a7254a9",
+      "nonzero_pixels": 3149
+    }
+  ]
+}
