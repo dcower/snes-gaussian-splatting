@@ -1,0 +1,76 @@
+{
+  "device": "mps",
+  "viewport": {
+    "width": 160,
+    "height": 128,
+    "focal_px": 128,
+    "cam_dist_q13": 20480
+  },
+  "lut_checksums": {
+    "sin_lut_sha256": "e6ba60bf7f71eb7a",
+    "inv_z_lut_sha256": "0dd131111b1f0398",
+    "gauss_lut_bytes": 5455,
+    "gauss_lut_sha256": "5419c3686b4350ea"
+  },
+  "mesh_asset": "snes-superfx-3dgs/ml/assets_3d/mario/mario.glb",
+  "mesh_bounds": {
+    "min": [
+      -0.6550592184066772,
+      -0.8899999856948853,
+      -0.7997379302978516
+    ],
+    "max": [
+      0.6550592184066772,
+      0.8899999856948853,
+      0.7997379302978516
+    ]
+  },
+  "splats_bin": {
+    "path": "snes-superfx-3dgs/ml/mario/out/mario_splats.bin",
+    "bytes": 18944,
+    "sha256": "f62b8bcf2ef53e22dd7f28467072b2ce3a0823ffd76bdd7638c80cc3309b2f02"
+  },
+  "scene": {
+    "name": "MARIO",
+    "slug": "mario",
+    "bg_rgb": [
+      12,
+      18,
+      34
+    ],
+    "bg_rgb555": 4161,
+    "train_views": 48,
+    "test_views": 16,
+    "run": {
+      "num_splats_target": 1536,
+      "num_splats_exported": 1532,
+      "bytes_in_rom": 18896,
+      "kind": "isotropic_3dgs",
+      "snes_calibration": {
+        "radius_add_px": 0.0,
+        "opacity_gamma": 0.5
+      },
+      "train_sec": 401.17,
+      "fp32_test": {
+        "psnr_db": 31.365,
+        "ssim": 0.9726,
+        "mae": 0.00696
+      },
+      "ptq_snes_fixed_point_test": {
+        "psnr_db": 22.212,
+        "ssim": 0.8561,
+        "mae": 0.0267
+      },
+      "qat_alpha_test": {
+        "psnr_db": 29.643,
+        "ssim": 0.9534,
+        "mae": 0.00943
+      },
+      "qat_snes_fixed_point_test": {
+        "psnr_db": 22.962,
+        "ssim": 0.8564,
+        "mae": 0.0257
+      }
+    }
+  }
+}

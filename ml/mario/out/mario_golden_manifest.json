@@ -1,0 +1,61 @@
+{
+  "splats_bin_sha256": "f62b8bcf2ef53e22dd7f28467072b2ce3a0823ffd76bdd7638c80cc3309b2f02",
+  "lut_checksums": {
+    "sin_lut_sha256": "e6ba60bf7f71eb7a",
+    "inv_z_lut_sha256": "0dd131111b1f0398",
+    "gauss_lut_bytes": 5455,
+    "gauss_lut_sha256": "5419c3686b4350ea"
+  },
+  "frames": [
+    {
+      "scene": 0,
+      "name": "MARIO",
+      "yaw_idx": 0,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/mario/out/ref_frames/scene0_mario_y000_p000.png",
+      "raw": "snes-superfx-3dgs/ml/mario/out/ref_frames/scene0_mario_y000_p000.raw",
+      "fb_sha256": "7be6abf14c45a6e8410b9dc6b160d0a9786088514607760c61bc469f570ddf28",
+      "nonzero_pixels": 3674
+    },
+    {
+      "scene": 0,
+      "name": "MARIO",
+      "yaw_idx": 32,
+      "pitch_idx": 12,
+      "png": "snes-superfx-3dgs/ml/mario/out/ref_frames/scene0_mario_y032_p012.png",
+      "raw": "snes-superfx-3dgs/ml/mario/out/ref_frames/scene0_mario_y032_p012.raw",
+      "fb_sha256": "20c8279794b01cd5831a3cafd5509308eef83c3ce1b0a9908ddfdf676f5e56f9",
+      "nonzero_pixels": 2836
+    },
+    {
+      "scene": 0,
+      "name": "MARIO",
+      "yaw_idx": 64,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/mario/out/ref_frames/scene0_mario_y064_p000.png",
+      "raw": "snes-superfx-3dgs/ml/mario/out/ref_frames/scene0_mario_y064_p000.raw",
+      "fb_sha256": "daecc8cea4f8b403f49a38db64eb3698ce900bd4ac943102af5a6f5f118a0869",
+      "nonzero_pixels": 3266
+    },
+    {
+      "scene": 0,
+      "name": "MARIO",
+      "yaw_idx": 128,
+      "pitch_idx": 0,
+      "png": "snes-superfx-3dgs/ml/mario/out/ref_frames/scene0_mario_y128_p000.png",
+      "raw": "snes-superfx-3dgs/ml/mario/out/ref_frames/scene0_mario_y128_p000.raw",
+      "fb_sha256": "313fc706e2197cf9b034e1fb959054fa3a460a0d46183417d2761ee976029d6b",
+      "nonzero_pixels": 3281
+    },
+    {
+      "scene": 0,
+      "name": "MARIO",
+      "yaw_idx": 192,
+      "pitch_idx": 16,
+      "png": "snes-superfx-3dgs/ml/mario/out/ref_frames/scene0_mario_y192_p016.png",
+      "raw": "snes-superfx-3dgs/ml/mario/out/ref_frames/scene0_mario_y192_p016.raw",
+      "fb_sha256": "a1d5cc449e1a5af62c3f4177f0accc270a3a2dd0442ab8d7415969975f630a03",
+      "nonzero_pixels": 3385
+    }
+  ]
+}
