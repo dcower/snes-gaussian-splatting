@@ -3,31 +3,30 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SUPER FX² // 2026 RELICS — 3D Gaussian Splatting on a 1993 SNES</title>
-  <meta name="description" content="Real-time 3D Gaussian Splatting running on a 1993 21.47 MHz Nintendo SuperFX (GSU-2) cartridge in 256-color Mode 3." />
+  <title>3D Gaussian Splatting on a 1993 SNES</title>
+  <meta name="description" content="Real-time 3D Gaussian Splatting running on a 1993 Super Nintendo SuperFX cartridge in 256-color Mode 3." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2311151e' stroke='%23f2c14e' stroke-width='2'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-weight='700' font-size='14' fill='%23f2c14e'%3EFX%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./web/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
       <a class="brand" href="#top">
-        <span class="brand-mark">FX²</span>
-        <span>SUPER FX2 <span class="slash">//</span> 2026 RELICS</span>
+        <span class="brand-mark">FX</span>
+        <span>SNES 3DGS</span>
       </a>
 
       <nav class="nav-links" aria-label="Section navigation">
-        <a href="#viewport">Live Demo</a>
+        <a href="#viewport">Demo</a>
         <a href="#architecture">Hardware</a>
         <a href="#ablations">Training</a>
-        <a href="#cartridges">bsnes &amp; ROMs</a>
+        <a href="#cartridges">ROMs</a>
       </nav>
 
       <div class="nav-ext">
-        <a class="pill-link" href="https://dcower.github.io/vmu-smol-language-model/" target="_blank" rel="noopener">
+        <a class="pill-link" href="../vmu-smol-language-model/">
           <span>VMU Smol LM</span>
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <path d="M5 11 11 5M6 5h5v5" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
+          <span aria-hidden="true">→</span>
         </a>
         <a class="pill-link" href="https://github.com/dcower/snes-gaussian-splatting" target="_blank" rel="noopener">
           <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -40,117 +39,42 @@
   </header>
 
   <main id="top">
-    <!-- Hero: Live SuperFX GSU-2 3DGS Viewport -->
+    <!-- Hero: Intro + Cohesive Handheld Viewport & Docked SNES Controller -->
     <section class="hero" id="viewport">
       <div class="container">
-        <div class="hero-head">
-          <div class="eyebrow">
-            <span>SNES SUPERFX GSU-2</span>
-            <span class="sep">·</span>
-            <span>21.47 MHZ</span>
-            <span class="sep">·</span>
-            <span>512 B I-CACHE</span>
-            <span class="sep">·</span>
-            <span>MODE 3 8BPP</span>
-          </div>
-          <h1>Real-Time 3D Gaussian Splatting on a 1993 Super Nintendo</h1>
-          <p class="hero-sub">
-            Trained in PyTorch, quantized to 256-color Mode 3 with 4×4 Bayer dithering, and running natively on a
-            SuperFX cartridge. This viewport runs the exact fixed-point GSU-2 pipeline (<code>FMULT</code>, 256-bucket
-            radix sort, <code>PLOT</code>) directly on <code>splats.bin</code>.
-          </p>
-        </div>
-
-        <div class="stage-grid">
-          <!-- Left: Live Mode 3 Viewport -->
-          <div class="monitor-card">
-            <div class="specimen-bar" id="specimen-bar" role="tablist" aria-label="3DGS scenes"></div>
-
-            <div class="viewport-bezel">
-              <div class="viewport-frame" id="viewport-frame">
-                <canvas id="gsu-canvas" width="256" height="224" aria-label="Live SuperFX 3D Gaussian Splatting viewport"></canvas>
-                <div class="crt-overlay" aria-hidden="true"></div>
-                <div class="loading-overlay" id="loading-overlay">Loading splats.bin...</div>
-              </div>
-            </div>
-
-            <div class="monitor-toolbar">
-              <div class="segmented" role="group" aria-label="Display framing">
-                <button type="button" class="seg-btn active" id="btn-view-hud">Mode 3 HUD</button>
-                <button type="button" class="seg-btn" id="btn-view-raw">Raw 160×128</button>
-              </div>
-
-              <div class="segmented" role="group" aria-label="Frame rate">
-                <button type="button" class="seg-btn active" id="btn-cadence-1993">1993 SuperFX (~7 FPS)</button>
-                <button type="button" class="seg-btn" id="btn-cadence-60">Unlocked (60 FPS)</button>
-              </div>
-
-              <button type="button" class="toggle-chip" id="btn-crt-toggle" aria-pressed="false">
-                <span class="toggle-dot"></span>
-                <span>Scanlines</span>
-              </button>
-            </div>
-
-            <div class="hint-line">
-              <span>Drag to orbit · Scroll or pinch to zoom · Double-click to reset</span>
-              <span>
-                <kbd>←↑↓→</kbd> Orbit &nbsp;
-                <kbd>X</kbd> Point cloud &nbsp;
-                <kbd>Space</kbd> Spin &nbsp;
-                <kbd>1–4</kbd> Scene
-              </span>
-            </div>
+        <div class="hero-stage">
+          <div class="hero-intro">
+            <div class="eyebrow">SuperFX · 1993</div>
+            <h1>3D Gaussian Splatting on a 1993 SNES</h1>
+            <p class="hero-sub">
+              Four 3D scenes trained in PyTorch, packed into 16-bit integer math and 256 colors, and running
+              natively on a SuperFX cartridge. Drag the screen or use the controller below—this viewport runs the
+              same fixed-point renderer directly on <code>splats.bin</code>.
+            </p>
           </div>
 
-          <!-- Right: Telemetry, SNES Controller & CGRAM Palette -->
-          <div class="deck-col">
-            <div class="panel">
-              <div class="panel-head">
-                <h2 class="panel-title">GSU-2 Telemetry</h2>
-                <span class="badge-exact" title="Matches bsnes pixel-for-pixel">0.000 MAE vs bsnes</span>
-              </div>
-              <div class="telemetry-grid">
-                <div class="tel-cell">
-                  <div class="tel-label">Scene</div>
-                  <div class="tel-val" id="tel-scene">01: VISION PRO</div>
-                </div>
-                <div class="tel-cell">
-                  <div class="tel-label">Splats</div>
-                  <div class="tel-val" id="tel-splats">1016 / 1016</div>
-                </div>
-                <div class="tel-cell">
-                  <div class="tel-label">Render</div>
-                  <div class="tel-val emerald" id="tel-mode">GAUS</div>
-                </div>
-                <div class="tel-cell">
-                  <div class="tel-label">Orbit</div>
-                  <div class="tel-val" id="tel-angles">Y:000 P:+00</div>
-                </div>
-                <div class="tel-cell">
-                  <div class="tel-label">Distance</div>
-                  <div class="tel-val" id="tel-zoom">2.50x</div>
-                </div>
-                <div class="tel-cell">
-                  <div class="tel-label">Hardware FPS</div>
-                  <div class="tel-val gold" id="tel-fps">6.79 FPS</div>
-                </div>
-              </div>
-            </div>
+          <!-- Primary Cohesive Handheld Unit: Scene Tabs + 3D Orbit Viewport + Tightly Docked SNES Controller -->
+          <div class="handheld">
+            <div class="scene-bar" id="scene-bar" role="tablist" aria-label="3DGS scenes"></div>
 
-            <div class="panel">
-              <div class="panel-head">
-                <h2 class="panel-title">SNES Controller</h2>
+            <div class="console-unit">
+              <div class="viewport-bezel">
+                <div class="viewport-frame" id="viewport-frame">
+                  <canvas id="gsu-canvas" width="256" height="224" aria-label="Live SuperFX 3D Gaussian Splatting viewport"></canvas>
+                  <div class="crt-overlay" aria-hidden="true"></div>
+                  <div class="loading-overlay" id="loading-overlay">Loading splats.bin...</div>
+                </div>
               </div>
 
-              <div class="snes-pad">
+              <div class="snes-pad" aria-label="SNES controller">
                 <div class="pad-bumpers">
                   <button type="button" class="bumper-btn" id="pad-l" title="Zoom In (L)">
-                    <span>L</span>
-                    <span style="font-weight:400;opacity:0.75">Zoom +</span>
+                    <span class="bumper-key">L</span>
+                    <span class="bumper-lbl">Zoom +</span>
                   </button>
                   <button type="button" class="bumper-btn" id="pad-r" title="Zoom Out (R)">
-                    <span style="font-weight:400;opacity:0.75">Zoom −</span>
-                    <span>R</span>
+                    <span class="bumper-lbl">Zoom −</span>
+                    <span class="bumper-key">R</span>
                   </button>
                 </div>
 
@@ -177,35 +101,79 @@
                   </div>
 
                   <div class="face-diamond" role="group" aria-label="Face buttons">
-                    <button type="button" class="face-btn face-x" id="pad-x" title="Toggle Point Cloud vs Gaussian Blend (X)">X</button>
-                    <button type="button" class="face-btn face-y" disabled aria-hidden="true">Y</button>
-                    <button type="button" class="face-btn face-a" disabled aria-hidden="true">A</button>
+                    <button type="button" class="face-btn face-x" id="pad-x" title="Toggle Point Cloud / Gaussians (X)">X</button>
+                    <button type="button" class="face-btn face-y" disabled aria-hidden="true" tabindex="-1">Y</button>
+                    <button type="button" class="face-btn face-a" disabled aria-hidden="true" tabindex="-1">A</button>
                     <button type="button" class="face-btn face-b" id="pad-b" title="Reset Camera (B)">B</button>
                   </div>
                 </div>
 
                 <div class="pad-legend">
-                  <span><strong>X</strong> Points / Gaussians</span>
+                  <span><strong>X</strong> Points</span>
                   <span><strong>B</strong> Reset</span>
-                  <span><strong>SEL</strong> Next</span>
+                  <span><strong>SEL</strong> Scene</span>
                   <span><strong>STA</strong> Spin</span>
                 </div>
               </div>
             </div>
 
-            <div class="panel">
+            <div class="display-bar">
+              <div class="segmented" role="group" aria-label="Display framing">
+                <button type="button" class="seg-btn active" id="btn-view-hud">HUD</button>
+                <button type="button" class="seg-btn" id="btn-view-raw">Raw</button>
+              </div>
+
+              <div class="segmented" role="group" aria-label="Frame rate">
+                <button type="button" class="seg-btn active" id="btn-cadence-1993">~7 FPS</button>
+                <button type="button" class="seg-btn" id="btn-cadence-60">60 FPS</button>
+              </div>
+
+              <button type="button" class="toggle-chip" id="btn-crt-toggle" aria-pressed="false">
+                <span class="toggle-dot"></span>
+                <span>Scanlines</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Compact Live Stats & Mode 3 Palette -->
+          <div class="hero-meta">
+            <div class="stats-strip" aria-label="Live render readout">
+              <div class="stat-cell">
+                <div class="stat-label">Splats</div>
+                <div class="stat-val" id="tel-splats">1,016 / 1,016</div>
+              </div>
+              <div class="stat-cell">
+                <div class="stat-label">Camera</div>
+                <div class="stat-val" id="tel-orbit">Y:000 P:+00 · 2.50×</div>
+              </div>
+              <div class="stat-cell">
+                <div class="stat-label">Mode</div>
+                <div class="stat-val emerald" id="tel-mode">Gaussians</div>
+              </div>
+              <div class="stat-cell">
+                <div class="stat-label">Speed</div>
+                <div class="stat-val gold" id="tel-fps">6.8 FPS</div>
+              </div>
+            </div>
+
+            <div class="panel palette-panel">
               <div class="panel-head">
-                <h2 class="panel-title">Mode 3 Palette (256 × BGR555)</h2>
-                <span class="mono" style="font-size:0.68rem;color:var(--text-dim)">00 BG · 01–03 HUD · 04–255 Splats</span>
+                <h2 class="panel-title">Mode 3 Palette</h2>
+                <span class="panel-note">256 × 15-bit BGR</span>
               </div>
               <div class="cgram-grid" id="cgram-grid" aria-label="256-color SNES Mode 3 palette"></div>
               <div class="cgram-inspector">
                 <div class="cgram-preview" id="cgram-preview"></div>
                 <div class="cgram-readout" id="cgram-readout">
-                  Hover a swatch to inspect BGR555 hex
+                  Tap or hover a swatch to inspect
                 </div>
               </div>
             </div>
+
+            <p class="key-hints">
+              Drag to orbit · Scroll or pinch to zoom · Double-click to reset ·
+              <kbd>←↑↓→</kbd> <kbd>X</kbd> <kbd>Space</kbd> <kbd>1–4</kbd>
+            </p>
           </div>
         </div>
       </div>
@@ -215,16 +183,17 @@
     <section class="section" id="architecture">
       <div class="container">
         <div class="section-head">
-          <div class="section-kicker">Architecture</div>
-          <h2>65C816, 64 KB SRAM &amp; the 512-byte I-cache</h2>
+          <div class="section-kicker">Hardware</div>
+          <h2>How it fits on a 1993 cartridge</h2>
           <p class="section-desc">
-            Every frame runs in 16-bit fixed point inside three SuperFX instruction-cache blocks (≤512 B each),
-            while the 65C816 runs from WRAM, polls the joypad, and DMAs double-buffered 20 KB frames to VRAM during V-IRQ.
+            The SuperFX coprocessor has no floating-point unit and only 512 bytes of instruction cache.
+            The renderer splits into three cache-sized loops of 16-bit integer math while the SNES CPU reads
+            the controller and DMAs finished frames to video RAM.
           </p>
         </div>
 
         <div class="arch-card">
-          <svg class="arch-svg" viewBox="0 0 980 280" role="img" aria-label="SNES 65C816, LoROM, SuperFX GSU-2, 64 KB SRAM, and PPU Mode 3 architecture diagram">
+          <svg class="arch-svg" viewBox="0 -4 980 284" role="img" aria-label="SNES 65C816, LoROM, SuperFX GSU-2, 64 KB SRAM, and PPU Mode 3 architecture diagram">
             <defs>
               <marker id="arr-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M1 1.5 L8.5 5 L1 8.5 Z" fill="#f2c14e" />
@@ -237,8 +206,8 @@
               </marker>
             </defs>
 
-            <rect x="275" y="12" width="435" height="256" rx="12" fill="#0d111a" stroke="rgba(242,193,78,0.28)" stroke-dasharray="5 5" />
-            <text x="292" y="32" fill="#f2c14e" font-family="ui-monospace, monospace" font-size="10.5" letter-spacing="1">SUPERFX CARTRIDGE (256 KB LoROM + 64 KB SRAM)</text>
+            <rect x="275" y="18" width="435" height="252" rx="12" fill="#0d111a" stroke="rgba(242,193,78,0.28)" stroke-dasharray="5 5" />
+            <text x="292" y="36" fill="#f2c14e" font-family="ui-monospace, monospace" font-size="10.2" letter-spacing="0.8">SUPERFX CARTRIDGE (256 KB LoROM + 64 KB SRAM)</text>
 
             <!-- 65C816 -->
             <rect x="14" y="48" width="212" height="196" rx="10" fill="#151a25" stroke="rgba(139,128,249,0.45)" stroke-width="1.3" />
@@ -293,7 +262,7 @@
             <text x="768" y="140" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="9.6">  Buf A $0000 / Buf B $3000</text>
             <text x="768" y="156" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="9.6">  20×16 col-major tiles</text>
             <text x="768" y="182" fill="#8b80f9" font-family="ui-monospace, monospace" font-size="10.2">BG2 · 4bpp HUD</text>
-            <text x="768" y="198" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="9.6">  136 tiles @ VRAM $6000</text>
+            <text x="768" y="198" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="9.6">  Text overlay @ VRAM $6000</text>
             <text x="768" y="214" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="9.6">  Double-buffered flip</text>
             <text x="768" y="232" fill="#34d399" font-family="ui-monospace, monospace" font-size="9.5">CGRAM: 256 × BGR555</text>
 
@@ -305,54 +274,54 @@
             <path d="M694 176 L748 176" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr-em)" />
             <text x="721" y="168" text-anchor="middle" fill="#34d399" font-family="ui-monospace, monospace" font-size="8.8">DMA</text>
             <text x="721" y="190" text-anchor="middle" fill="#98a2b3" font-family="ui-monospace, monospace" font-size="8.2">20 KB</text>
-            <path d="M226 108 L266 108 L266 39 L600 39 L600 45" fill="none" stroke="#8b80f9" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#arr-ind)" />
-            <text x="456" y="34" text-anchor="middle" fill="#98a2b3" font-family="ui-monospace, monospace" font-size="8.6">yaw / pitch / cam_dist / rmode → $70:0000</text>
+            <path d="M226 108 L254 108 L254 11 L600 11 L600 45" fill="none" stroke="#8b80f9" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#arr-ind)" />
+            <text x="425" y="9" text-anchor="middle" fill="#98a2b3" font-family="ui-monospace, monospace" font-size="8.6">yaw / pitch / cam_dist / rmode → $70:0000</text>
           </svg>
         </div>
 
         <div class="icache-layout">
           <div class="panel">
             <div class="panel-head">
-              <h3 class="panel-title">512-Byte I-Cache Occupancy</h3>
-              <span class="mono" style="font-size:0.68rem;color:var(--text-dim)">3 cache blocks</span>
+              <h3 class="panel-title">512-Byte I-Cache</h3>
+              <span class="panel-note">3 loops</span>
             </div>
             <div class="icache-bars">
               <div class="icache-row">
                 <div class="icache-meta">
-                  <span class="icache-name">Block 0 · Init, Clear 20 KB FB &amp; Camera R</span>
+                  <span class="icache-name">Block 0 · Clear frame &amp; camera matrix</span>
                   <span class="icache-bytes" id="icache-b0-val">207 / 512 B (40.4%)</span>
                 </div>
                 <div class="icache-track">
                   <div class="icache-fill b0" id="icache-b0-fill" style="width: 40.4%"></div>
                 </div>
                 <div class="icache-sub">
-                  Copies the 32 B Bayer4 LUT to SRAM, clears the framebuffer and 256 sort heads, and builds the Q1.15 rotation matrix via <code>FMULT; ROL</code>.
+                  Clears the 20 KB framebuffer and 256 sort heads, copies the 4×4 Bayer table to SRAM, and builds the rotation matrix.
                 </div>
               </div>
 
               <div class="icache-row">
                 <div class="icache-meta">
-                  <span class="icache-name">Block 1 · Transform, Project &amp; O(N) Radix Sort</span>
+                  <span class="icache-name">Block 1 · Project &amp; bucket sort</span>
                   <span class="icache-bytes" id="icache-b1-val">328 / 512 B (64.1%)</span>
                 </div>
                 <div class="icache-track">
                   <div class="icache-fill b1" id="icache-b1-fill" style="width: 64.1%"></div>
                 </div>
                 <div class="icache-sub">
-                  Streams 12-byte splats from ROM bank <code>$42/$43</code>, transforms Q2.14 → Q3.13, projects with <code>INV_Z_LUT[256]</code>, and pushes onto 256 LIFO depth buckets.
+                  Streams 12-byte splats from ROM, rotates and projects them using a reciprocal Z table, and links each splat into a depth bucket.
                 </div>
               </div>
 
               <div class="icache-row">
                 <div class="icache-meta">
-                  <span class="icache-name">Block 2 · 4×4 Bayer Rasterizer &amp; Hardware PLOT</span>
+                  <span class="icache-name">Block 2 · Bayer dither &amp; PLOT</span>
                   <span class="icache-bytes" id="icache-b2-val">454 / 512 B (88.7%)</span>
                 </div>
                 <div class="icache-track">
                   <div class="icache-fill b2" id="icache-b2-fill" style="width: 88.7%"></div>
                 </div>
                 <div class="icache-sub">
-                  Walks buckets <code>255 → 0</code> back-to-front, clips bounding boxes, and runs a 4-pixel unrolled <code>MULT+HIB</code> Bayer dither loop straight into <code>PLOT</code>.
+                  Walks buckets back-to-front, clips bounding boxes, and runs an unrolled Bayer dither loop straight into hardware <code>PLOT</code>.
                 </div>
               </div>
             </div>
@@ -360,41 +329,41 @@
 
           <div class="panel">
             <div class="panel-head">
-              <h3 class="panel-title">Fixed-Point Math</h3>
-              <span class="mono" style="font-size:0.68rem;color:var(--text-dim)">16-bit integer</span>
+              <h3 class="panel-title">Fixed-Point Tricks</h3>
+              <span class="panel-note">16-bit integer</span>
             </div>
             <div class="math-list">
               <div class="math-item">
                 <div class="math-item-head">
-                  <span>1. 12-byte splat record</span>
+                  <span>1. 12-byte splats</span>
                   <span>Q2.14 + Q3.13</span>
                 </div>
-                <code>i16 x,y,z (Q2.14) · i16 r (Q3.13) · u8 col · u8 op (Q6)</code>
-                <p>Four scenes (4,808 splats total) plus four 256-color palettes fit in 59.9 KB.</p>
+                <code>i16 x,y,z · i16 r · u8 color · u8 opacity</code>
+                <p>All four scenes (4,808 splats) plus their 256-color palettes fit in 59.9 KB.</p>
               </div>
               <div class="math-item">
                 <div class="math-item-head">
-                  <span>2. Hardware FMULT projection</span>
-                  <span>16×16 → hi 16</span>
+                  <span>2. Lookup-table projection</span>
+                  <span>FMULT</span>
                 </div>
                 <code>sx = 80 + fmult(vx, INV_Z_LUT[(vz - 8192) &gt;&gt; 7])</code>
-                <p>Replaces perspective division with a 256-entry reciprocal lookup table.</p>
+                <p>Replaces perspective division with a 256-entry reciprocal table.</p>
               </div>
               <div class="math-item">
                 <div class="math-item-head">
-                  <span>3. O(N) depth bucket sort</span>
-                  <span>256 bins</span>
+                  <span>3. Linear-time depth sort</span>
+                  <span>256 buckets</span>
                 </div>
                 <code>NEXT[i] = HEAD[z_idx]; HEAD[z_idx] = i</code>
-                <p>Linear-time LIFO chains in Cart SRAM avoid O(N log N) sorting.</p>
+                <p>Linked lists in cartridge SRAM sort splats back-to-front in O(N).</p>
               </div>
               <div class="math-item">
                 <div class="math-item-head">
-                  <span>4. Ordered Bayer alpha</span>
-                  <span>4×4 matrix</span>
+                  <span>4. Ordered Bayer blending</span>
+                  <span>4×4 dither</span>
                 </div>
-                <code>if ((op * GAUSS_LUT[r][dy,dx]) &gt;&gt; 8) &gt; BAYER4[...] → PLOT</code>
-                <p>Per-splat <code>(ox, oy)</code> offsets turn opaque <code>PLOT</code> writes into soft translucent blending.</p>
+                <code>((op * GAUSS[r][dy,dx]) &gt;&gt; 8) &gt; BAYER4[y&amp;3,x&amp;3]</code>
+                <p>Per-splat phase offsets let opaque <code>PLOT</code> writes fake soft translucency.</p>
               </div>
             </div>
           </div>
@@ -402,28 +371,29 @@
       </div>
     </section>
 
-    <!-- Ablation & Quality Explorer -->
+    <!-- Training & Quantization Explorer -->
     <section class="section" id="ablations">
       <div class="container">
         <div class="section-head">
-          <div class="section-kicker">Training &amp; Quantization</div>
-          <h2>Splat scaling &amp; Bayer-dither QAT</h2>
+          <div class="section-kicker">Training</div>
+          <h2>Training for 256 colors and Bayer dithering</h2>
           <p class="section-desc">
-            Naive quantization drops 5–7 dB under 15-bit palettes and 4×4 Bayer dithering. Fine-tuning with a smooth
-            straight-through estimator recovers <strong>+0.6 to +1.3 dB PSNR</strong> across 16 held-out test views.
+            Quantizing standard 3D Gaussian Splats straight to a 15-bit palette and 4×4 Bayer dithering costs
+            5–7 dB. Fine-tuning with a smooth straight-through estimator recovers
+            <strong>+0.6 to +1.3 dB PSNR</strong> on held-out views.
           </p>
         </div>
 
         <div class="chart-card">
           <div class="chart-toolbar">
-            <div class="segmented" role="group" aria-label="Ablation scene">
-              <button type="button" class="seg-btn active" data-ablation-view="vision_pro">Vision Pro (256→2048)</button>
-              <button type="button" class="seg-btn" data-ablation-view="iced_boba">Iced Boba (256→2048)</button>
-              <button type="button" class="seg-btn" data-ablation-view="all">All 4 Scenes</button>
+            <div class="segmented" role="group" aria-label="Scene">
+              <button type="button" class="seg-btn active" data-ablation-view="vision_pro">Vision Pro</button>
+              <button type="button" class="seg-btn" data-ablation-view="iced_boba">Iced Boba</button>
+              <button type="button" class="seg-btn" data-ablation-view="all">All 4</button>
             </div>
 
             <div class="segmented" role="group" aria-label="Quality metric">
-              <button type="button" class="seg-btn active" data-ablation-metric="psnr_db">PSNR (dB)</button>
+              <button type="button" class="seg-btn active" data-ablation-metric="psnr_db">PSNR</button>
               <button type="button" class="seg-btn" data-ablation-metric="ssim">SSIM</button>
             </div>
           </div>
@@ -439,12 +409,11 @@
               <tr>
                 <th>Scene</th>
                 <th class="num">Splats</th>
-                <th class="num">Size</th>
-                <th class="num">FP32 3DGS</th>
-                <th class="num">PTQ SNES</th>
-                <th class="num">QAT SNES</th>
-                <th class="num">bsnes MAE</th>
-                <th class="num">Hardware FPS</th>
+                <th class="num">ROM Size</th>
+                <th class="num">FP32</th>
+                <th class="num">Naive PTQ</th>
+                <th class="num">QAT (SNES)</th>
+                <th class="num">SNES FPS</th>
               </tr>
             </thead>
             <tbody id="ablation-table-body"></tbody>
@@ -458,20 +427,20 @@
             loading="lazy"
           />
           <figcaption class="figure-caption">
-            Ground truth, FP32 3DGS, and quantized SNES Mode 3 (160×128) across all four scenes.
+            Ground truth, FP32 3DGS, and quantized SNES Mode 3 (160×128) for all four scenes.
           </figcaption>
         </figure>
       </div>
     </section>
 
-    <!-- Real bsnes Captures & Bootable ROMs -->
+    <!-- Emulator Captures & Bootable ROMs -->
     <section class="section" id="cartridges">
       <div class="container">
         <div class="section-head">
-          <div class="section-kicker">Emulator Captures &amp; ROMs</div>
+          <div class="section-kicker">ROMs</div>
           <h2>Running in <code>bsnes</code></h2>
           <p class="section-desc">
-            Recorded directly from <code>bsnes</code> booting <code>snes_3dgs.sfc</code> at 1× NTSC SuperFX speed.
+            Captured straight from <code>bsnes</code> booting <code>snes_3dgs.sfc</code> at standard NTSC SuperFX speed.
           </p>
         </div>
 
@@ -482,7 +451,7 @@
             </div>
             <div class="gif-info">
               <div class="gif-title"><span>01</span> Vision Pro</div>
-              <div class="gif-stats">1,016 splats · 6.8 FPS (13 FPS points)</div>
+              <div class="gif-stats">1,016 splats · 6.8 FPS</div>
             </div>
           </article>
 
@@ -519,17 +488,17 @@
 
         <div class="rom-hero">
           <div class="rom-hero-info">
-            <h3><code>snes_3dgs.sfc</code> — All 4 Scenes</h3>
+            <h3><code>snes_3dgs.sfc</code> — All 4 scenes</h3>
             <p>
-              256 KB SuperFX LoROM · boots in <code>bsnes</code>, <code>Mesen</code>, <code>Snes9x</code>, and FXPAK Pro.
-              Press <code>SELECT</code> to switch scenes and <code>X</code> for point-cloud mode.
+              256 KB SuperFX ROM. Boots in <code>bsnes</code>, <code>Mesen</code>, <code>Snes9x</code>, and on real
+              hardware via FXPAK Pro. Press <code>SELECT</code> to switch scenes and <code>X</code> for point-cloud mode.
             </p>
           </div>
           <a class="btn-primary" href="./rom/out/snes_3dgs.sfc" download="snes_3dgs.sfc">
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M8 2.5v7.5m0 0L5 7m3 3 3-3M2.5 12.5h11" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
-            <span>Download snes_3dgs.sfc</span>
+            <span>Download ROM (256 KB)</span>
           </a>
         </div>
 
@@ -539,7 +508,7 @@
               <div class="rom-card-name">Vision Pro</div>
               <div class="rom-card-file">snes_vision_pro.sfc</div>
             </div>
-            <span class="rom-card-action">↓ Download ROM</span>
+            <span class="rom-card-action">↓ Download</span>
           </a>
 
           <a class="rom-card" href="./rom/out/snes_iced_boba.sfc" download="snes_iced_boba.sfc">
@@ -547,7 +516,7 @@
               <div class="rom-card-name">Iced Boba</div>
               <div class="rom-card-file">snes_iced_boba.sfc</div>
             </div>
-            <span class="rom-card-action">↓ Download ROM</span>
+            <span class="rom-card-action">↓ Download</span>
           </a>
 
           <a class="rom-card" href="./rom/out/snes_mario.sfc" download="snes_mario.sfc">
@@ -555,7 +524,7 @@
               <div class="rom-card-name">Mario</div>
               <div class="rom-card-file">snes_mario.sfc</div>
             </div>
-            <span class="rom-card-action">↓ Download ROM</span>
+            <span class="rom-card-action">↓ Download</span>
           </a>
 
           <a class="rom-card" href="./rom/out/snes_link.sfc" download="snes_link.sfc">
@@ -563,7 +532,7 @@
               <div class="rom-card-name">Link</div>
               <div class="rom-card-file">snes_link.sfc</div>
             </div>
-            <span class="rom-card-action">↓ Download ROM</span>
+            <span class="rom-card-action">↓ Download</span>
           </a>
         </div>
       </div>
@@ -572,11 +541,11 @@
 
   <footer class="footer">
     <div class="container footer-inner">
-      <div class="mono">SUPER FX² // 2026 RELICS</div>
+      <div class="mono">SNES 3DGS</div>
       <div class="footer-links">
         <a href="https://github.com/dcower/snes-gaussian-splatting" target="_blank" rel="noopener">GitHub</a>
-        <a href="./ml/SPEC.md">Binary spec</a>
-        <a href="https://dcower.github.io/vmu-smol-language-model/" target="_blank" rel="noopener">Dreamcast VMU Smol LM →</a>
+        <a href="./ml/SPEC.md">Binary format</a>
+        <a href="../vmu-smol-language-model/">VMU Smol LM →</a>
       </div>
     </div>
   </footer>

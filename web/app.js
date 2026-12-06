@@ -1,7 +1,7 @@
 /**
- * Interactive Web Application for SUPER FX² // 2026 RELICS
- * Loads real ./ml/out/splats.bin, ./rom/out/hud_font.bin, ./ml/out/metrics.json,
- * and ./rom/out/rom_metrics.json — zero external dependencies.
+ * Interactive Web App for SNES 3DGS
+ * Loads ./ml/out/splats.bin, ./rom/out/hud_font.bin, ./ml/out/metrics.json,
+ * and ./rom/out/rom_metrics.json with zero external dependencies.
  */
 
 import {
@@ -16,17 +16,18 @@ import {
   renderSceneIndices,
   blitViewportRgba,
   composeMode3Screen,
-  bgr555ToRgb888,
   bgr555ToHex,
 } from "./gsu3dgs.js";
 
-// Fallback measured hardware FPS from real snes9x/bsnes captures (overridden by rom_metrics.json)
+// Fallback measured SuperFX frame rates (overridden by rom_metrics.json when available)
 const DEFAULT_HW_FPS = [
-  { gaus: 6.79, pts: 12.97 }, // 01: VISION PRO (1016)
-  { gaus: 7.29, pts: 13.80 }, // 02: ICED BOBA  (764)
-  { gaus: 6.79, pts: 10.33 }, // 03: MARIO      (1532)
-  { gaus: 7.95, pts: 11.65 }, // 04: LINK       (1496)
+  { gaus: 6.79, pts: 12.97 }, // Vision Pro
+  { gaus: 7.29, pts: 13.80 }, // Iced Boba
+  { gaus: 6.79, pts: 10.33 }, // Mario
+  { gaus: 7.95, pts: 11.65 }, // Link
 ];
+
+const SCENE_LABELS = ["Vision Pro", "Iced Boba", "Mario", "Link"];
 
 const state = {
   splatsFile: null,
@@ -39,62 +40,50 @@ const state = {
   yawFloat: 0,
   pitchFloat: 0,
   camDist: DEFAULT_CAM_DIST,
-  renderMode: 0,      // 0 = GAUS, 1 = PTS
+  renderMode: 0,      // 0 = Gaussians, 1 = Point cloud
   autoOrbit: true,
   hudMode: true,      // true = 256x224 Mode 3 HUD, false = 160x128 raw viewport
   crtOn: false,
-  cadence: "1993",    // "1993" (~7 FPS authentic) | "60" (Unlocked 60 FPS)
+  cadence: "1993",    // "1993" (~7 FPS SuperFX pace) | "60" (60 FPS)
 
   visibleSplats: 0,
-  lastRenderMs: 0,
-  measuredLoopFps: 7,
   dirty: true,
   selectedSwatch: 4,
 
-  // Active held controls (D-pad / L / R)
   held: { up: false, down: false, left: false, right: false, l: false, r: false },
 
-  // Ablation explorer state
   ablationView: "vision_pro", // "vision_pro" | "iced_boba" | "all"
   ablationMetric: "psnr_db",  // "psnr_db" | "ssim"
 };
 
 const scratch = createRenderScratch(2048, WIDTH, HEIGHT);
 
-// DOM handles
 const el = {
   canvas: document.getElementById("gsu-canvas"),
   viewportFrame: document.getElementById("viewport-frame"),
   loadingOverlay: document.getElementById("loading-overlay"),
-  specimenBar: document.getElementById("specimen-bar"),
+  sceneBar: document.getElementById("scene-bar"),
 
-  // Mode / Cadence / CRT buttons
   btnViewHud: document.getElementById("btn-view-hud"),
   btnViewRaw: document.getElementById("btn-view-raw"),
   btnCadence1993: document.getElementById("btn-cadence-1993"),
   btnCadence60: document.getElementById("btn-cadence-60"),
   btnCrtToggle: document.getElementById("btn-crt-toggle"),
 
-  // Telemetry cells
-  telScene: document.getElementById("tel-scene"),
   telSplats: document.getElementById("tel-splats"),
-  telAngles: document.getElementById("tel-angles"),
-  telZoom: document.getElementById("tel-zoom"),
+  telOrbit: document.getElementById("tel-orbit"),
   telFps: document.getElementById("tel-fps"),
   telMode: document.getElementById("tel-mode"),
 
-  // Gamepad
   padSelect: document.getElementById("pad-select"),
   padStart: document.getElementById("pad-start"),
   padX: document.getElementById("pad-x"),
   padB: document.getElementById("pad-b"),
 
-  // Palette inspector
   cgramGrid: document.getElementById("cgram-grid"),
   cgramPreview: document.getElementById("cgram-preview"),
   cgramReadout: document.getElementById("cgram-readout"),
 
-  // I-Cache bars
   icacheB0Val: document.getElementById("icache-b0-val"),
   icacheB1Val: document.getElementById("icache-b1-val"),
   icacheB2Val: document.getElementById("icache-b2-val"),
@@ -102,7 +91,6 @@ const el = {
   icacheB1Fill: document.getElementById("icache-b1-fill"),
   icacheB2Fill: document.getElementById("icache-b2-fill"),
 
-  // Ablation explorer
   ablationChart: document.getElementById("ablation-chart"),
   ablationLegend: document.getElementById("ablation-legend"),
   ablationReadout: document.getElementById("ablation-readout"),
@@ -110,10 +98,10 @@ const el = {
 };
 
 const ctx = el.canvas.getContext("2d", { alpha: false });
-let img256 = ctx.createImageData(256, 224);
-let rgba256 = new Uint32Array(img256.data.buffer);
-let img160 = ctx.createImageData(WIDTH, HEIGHT);
-let rgba160 = new Uint32Array(img160.data.buffer);
+const img256 = ctx.createImageData(256, 224);
+const rgba256 = new Uint32Array(img256.data.buffer);
+const img160 = ctx.createImageData(WIDTH, HEIGHT);
+const rgba160 = new Uint32Array(img160.data.buffer);
 
 function currentScene() {
   return state.splatsFile ? state.splatsFile.scenes[state.sceneIdx] : null;
@@ -147,16 +135,21 @@ function syncControlsUI() {
   el.btnCadence1993.classList.toggle("active", state.cadence === "1993");
   el.btnCadence60.classList.toggle("active", state.cadence === "60");
   el.btnCrtToggle.classList.toggle("active", state.crtOn);
+  el.btnCrtToggle.setAttribute("aria-pressed", String(state.crtOn));
   el.viewportFrame.classList.toggle("crt-on", state.crtOn);
 
   el.padStart.classList.toggle("active", state.autoOrbit);
   el.padX.classList.toggle("active", state.renderMode === 1);
 
-  const btns = el.specimenBar.querySelectorAll(".specimen-btn");
-  btns.forEach((b, i) => b.classList.toggle("active", i === state.sceneIdx));
+  const btns = el.sceneBar.querySelectorAll(".scene-btn");
+  btns.forEach((b, i) => {
+    const active = i === state.sceneIdx;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", String(active));
+  });
 }
 
-function updateTelemetryUI() {
+function updateStatsUI() {
   const sc = currentScene();
   if (!sc) return;
   const yawIdx = ((Math.round(state.yawFloat) % 256) + 256) % 256;
@@ -164,16 +157,14 @@ function updateTelemetryUI() {
   const zoomRatio = (state.camDist / 8192).toFixed(2);
   const hw = activeHwFps();
 
-  el.telScene.textContent = `0${sc.index + 1}: ${sc.name}`;
-  el.telSplats.textContent = `${state.visibleSplats} / ${sc.numSplats}`;
-  el.telAngles.textContent = `Y:${String(yawIdx).padStart(3, "0")} P:${pitchIdx >= 0 ? "+" : "-"}${String(Math.abs(pitchIdx)).padStart(2, "0")}`;
-  el.telZoom.textContent = `${zoomRatio}x`;
+  el.telSplats.textContent = `${state.visibleSplats.toLocaleString()} / ${sc.numSplats.toLocaleString()}`;
+  el.telOrbit.textContent = `Y:${String(yawIdx).padStart(3, "0")} P:${pitchIdx >= 0 ? "+" : "-"}${String(Math.abs(pitchIdx)).padStart(2, "0")} · ${zoomRatio}×`;
   el.telFps.textContent =
     state.cadence === "1993"
-      ? `${hw.toFixed(2)} FPS`
-      : `60 FPS (hw ${hw.toFixed(1)})`;
-  el.telMode.textContent = state.renderMode === 1 ? "PTS (2×2)" : "GAUS";
-  el.telMode.className = state.renderMode === 1 ? "tel-val gold" : "tel-val emerald";
+      ? `${hw.toFixed(1)} FPS`
+      : `60 FPS (${hw.toFixed(1)} hw)`;
+  el.telMode.textContent = state.renderMode === 1 ? "Points" : "Gaussians";
+  el.telMode.className = state.renderMode === 1 ? "stat-val gold" : "stat-val emerald";
 }
 
 function renderFrameNow() {
@@ -183,7 +174,6 @@ function renderFrameNow() {
   const yawIdx = ((Math.round(state.yawFloat) % 256) + 256) % 256;
   const pitchIdx = Math.max(-48, Math.min(48, Math.round(state.pitchFloat)));
 
-  const t0 = performance.now();
   const { fb, visibleSplats } = renderSceneIndices(sc, {
     yawIdx,
     pitchIdx,
@@ -194,7 +184,6 @@ function renderFrameNow() {
     focalPx: state.splatsFile.focalPx,
     scratch,
   });
-  state.lastRenderMs = performance.now() - t0;
   state.visibleSplats = visibleSplats;
 
   const shownFps = state.cadence === "1993" ? Math.round(activeHwFps()) : 60;
@@ -220,25 +209,26 @@ function renderFrameNow() {
   }
 
   state.dirty = false;
-  updateTelemetryUI();
+  updateStatsUI();
 }
 
-/* ---- Specimen Bar & 256-Color Mode 3 CGRAM Palette Strip ---- */
-function buildSpecimenBar() {
+/* ---- Scene Bar & 256-Color Mode 3 Palette ---- */
+function buildSceneBar() {
   if (!state.splatsFile) return;
-  el.specimenBar.innerHTML = "";
+  el.sceneBar.innerHTML = "";
   state.splatsFile.scenes.forEach((sc, idx) => {
-    const hw = state.hwFps[idx] || { gaus: 7.0 };
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "specimen-btn" + (idx === state.sceneIdx ? " active" : "");
+    btn.role = "tab";
+    btn.className = "scene-btn" + (idx === state.sceneIdx ? " active" : "");
+    btn.setAttribute("aria-selected", String(idx === state.sceneIdx));
+    const label = SCENE_LABELS[idx] || sc.name;
     btn.innerHTML = `
-      <span class="specimen-num">0${idx + 1}</span>
-      <span class="specimen-name">${sc.name}</span>
-      <span class="specimen-meta">${sc.numSplats.toLocaleString()} splats</span>
+      <span class="scene-name">${label}</span>
+      <span class="scene-meta">${sc.numSplats.toLocaleString()} splats</span>
     `;
     btn.addEventListener("click", () => selectScene(idx));
-    el.specimenBar.appendChild(btn);
+    el.sceneBar.appendChild(btn);
   });
 }
 
@@ -247,25 +237,24 @@ function inspectCgramSwatch(idx) {
   if (!sc) return;
   state.selectedSwatch = idx;
   const bgr = sc.palette555[idx];
-  const [r8, g8, b8] = bgr555ToRgb888(bgr);
   const r5 = bgr & 31;
   const g5 = (bgr >> 5) & 31;
   const b5 = (bgr >> 10) & 31;
   const hex = bgr555ToHex(bgr);
   const bgrHex = "0x" + bgr.toString(16).toUpperCase().padStart(4, "0");
 
-  let role = "3DGS Splat";
-  if (idx === 0) role = "Backdrop (Skip)";
+  let role = "Splat";
+  if (idx === 0) role = "Backdrop";
   else if (idx === 1) role = "HUD White";
   else if (idx === 2) role = "HUD Gold";
-  else if (idx === 3) role = "HUD Rail Gray";
+  else if (idx === 3) role = "HUD Gray";
 
   el.cgramPreview.style.background = hex;
   el.cgramReadout.innerHTML = `
-    <span>IDX <strong>#${String(idx).padStart(3, "0")}</strong></span>
-    <span>BGR555 <strong class="gold">${bgrHex}</strong></span>
-    <span>5-bit <strong>(${r5},${g5},${b5})</strong></span>
-    <span>RGB8 <strong>${hex}</strong></span>
+    <span><strong>#${String(idx).padStart(3, "0")}</strong></span>
+    <span><strong class="gold">${bgrHex}</strong></span>
+    <span>(${r5},${g5},${b5})</span>
+    <span><strong>${hex}</strong></span>
     <span>${role}</span>
   `;
 
@@ -286,8 +275,8 @@ function buildCgramGrid() {
     sw.type = "button";
     sw.className = "cgram-swatch" + (i < 4 ? " reserved" : "");
     sw.style.background = hex;
-    sw.title = `#${i} · BGR555 0x${bgr.toString(16).toUpperCase().padStart(4, "0")} · ${hex}`;
-    sw.setAttribute("aria-label", `CGRAM color ${i}, ${hex}`);
+    sw.title = `#${i} · ${hex}`;
+    sw.setAttribute("aria-label", `Palette color ${i}, ${hex}`);
     sw.addEventListener("mouseenter", () => inspectCgramSwatch(i));
     sw.addEventListener("focus", () => inspectCgramSwatch(i));
     sw.addEventListener("click", () => inspectCgramSwatch(i));
@@ -300,7 +289,8 @@ function buildCgramGrid() {
 
 function selectScene(idx) {
   if (!state.splatsFile) return;
-  state.sceneIdx = ((idx % state.splatsFile.scenes.length) + state.splatsFile.scenes.length) % state.splatsFile.scenes.length;
+  const len = state.splatsFile.scenes.length;
+  state.sceneIdx = ((idx % len) + len) % len;
   syncControlsUI();
   buildCgramGrid();
   renderFrameNow();
@@ -324,7 +314,11 @@ function setupViewportPointerControls() {
   let lastPinchDist = 0;
 
   el.viewportFrame.addEventListener("pointerdown", (e) => {
-    el.viewportFrame.setPointerCapture(e.pointerId);
+    try {
+      el.viewportFrame.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic events without active pointer capture
+    }
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (activePointers.size === 1) {
       dragging = true;
@@ -364,7 +358,6 @@ function setupViewportPointerControls() {
         state.autoOrbit = false;
         syncControlsUI();
       }
-      // 256 steps per full 360 deg turn; responsive feel across desktop & mobile
       state.yawFloat = (state.yawFloat + dx * 0.42 + 256) % 256;
       state.pitchFloat = Math.max(-48, Math.min(48, state.pitchFloat + dy * 0.28));
       state.dirty = true;
@@ -378,7 +371,6 @@ function setupViewportPointerControls() {
   };
   el.viewportFrame.addEventListener("pointerup", endPtr);
   el.viewportFrame.addEventListener("pointercancel", endPtr);
-
   el.viewportFrame.addEventListener("dblclick", () => resetCamera());
 
   el.viewportFrame.addEventListener(
@@ -421,7 +413,6 @@ function setupControls() {
     syncControlsUI();
   });
 
-  // Holdable gamepad buttons (D-pad + L/R)
   const holdBindings = [
     ["pad-up", "up"],
     ["pad-down", "down"],
@@ -435,6 +426,11 @@ function setupControls() {
     if (!btn) continue;
     const down = (e) => {
       e.preventDefault();
+      try {
+        btn.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if capture is unavailable
+      }
       state.held[key] = true;
       btn.classList.add("pressed");
       if (key === "up" || key === "down" || key === "left" || key === "right") {
@@ -443,7 +439,6 @@ function setupControls() {
           syncControlsUI();
         }
       }
-      // Immediate nudge so single tap works crisply
       applyHoldStep(0.14);
       renderFrameNow();
     };
@@ -470,7 +465,6 @@ function setupControls() {
   });
   el.padB.addEventListener("click", () => resetCamera());
 
-  // Keyboard bindings
   window.addEventListener("keydown", (e) => {
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
     const k = e.key;
@@ -559,7 +553,7 @@ function applyHoldStep(dtSec) {
   return moved;
 }
 
-/* ---- Main Animation Loop (Authentic 1993 SuperFX Cadence vs Unlocked 60 FPS) ---- */
+/* ---- Main Animation Loop ---- */
 let lastRafTs = 0;
 let lastCadenceRenderTs = 0;
 
@@ -577,15 +571,13 @@ function tick(ts) {
   const dtSec = Math.min(0.1, (ts - lastRafTs) / 1000);
   lastRafTs = ts;
 
-  const heldMoved = applyHoldStep(dtSec);
-  if (heldMoved) state.dirty = true;
+  if (applyHoldStep(dtSec)) state.dirty = true;
 
   if (state.cadence === "1993") {
     const intervalMs = 1000 / activeHwFps();
     if (ts - lastCadenceRenderTs >= intervalMs) {
       lastCadenceRenderTs = ts;
       if (state.autoOrbit) {
-        // Authentic main.asm cadence: yaw += 2 per GSU frame!
         state.yawFloat = (state.yawFloat + 2) % 256;
         state.dirty = true;
       }
@@ -594,7 +586,6 @@ function tick(ts) {
       }
     }
   } else {
-    // Unlocked 60 FPS smooth mode (same ~14.5 yaw-steps/sec angular speed)
     if (state.autoOrbit) {
       state.yawFloat = (state.yawFloat + 14.5 * dtSec) % 256;
       state.dirty = true;
@@ -605,12 +596,11 @@ function tick(ts) {
   }
 }
 
-/* ---- Populate Hardware I-Cache Bars from rom_metrics.json ---- */
+/* ---- Populate I-Cache Bars & Measured FPS from rom_metrics.json ---- */
 function applyRomMetrics(rm) {
   if (!rm) return;
   state.romMetrics = rm;
 
-  // Update real measured FPS per scene from snes9x telemetry
   const tests = rm.tests || {};
   if (tests.scene0_autospin_snes9x?.measured_fps) state.hwFps[0].gaus = tests.scene0_autospin_snes9x.measured_fps;
   if (tests.scene0_point_cloud?.measured_fps_snes9x) state.hwFps[0].pts = tests.scene0_point_cloud.measured_fps_snes9x;
@@ -632,11 +622,11 @@ function applyRomMetrics(rm) {
   }
 }
 
-/* ---- Interactive SVG Ablation & Quality Explorer (from ml/out/metrics.json) ---- */
+/* ---- Interactive SVG Quality Chart ---- */
 function renderAblationExplorer() {
   if (!state.metrics) return;
   const scenes = state.metrics.scenes;
-  const metric = state.ablationMetric; // "psnr_db" | "ssim"
+  const metric = state.ablationMetric;
   const isPsnr = metric === "psnr_db";
   const fmt = (v) => (isPsnr ? `${v.toFixed(2)} dB` : v.toFixed(4));
 
@@ -647,12 +637,11 @@ function renderAblationExplorer() {
   const plotH = H - pad.top - pad.bottom;
 
   if (state.ablationView === "all") {
-    // Grouped bar chart of all 4 shipped cartridge specimens
     const shipped = [
-      { key: "vision_pro", label: "01: VISION PRO", target: 1024 },
-      { key: "iced_boba", label: "02: ICED BOBA", target: 768 },
-      { key: "mario", label: "03: MARIO", target: 1536 },
-      { key: "link", label: "04: LINK", target: 1536 },
+      { key: "vision_pro", label: "Vision Pro", target: 1024 },
+      { key: "iced_boba", label: "Iced Boba", target: 768 },
+      { key: "mario", label: "Mario", target: 1536 },
+      { key: "link", label: "Link", target: 1536 },
     ].map((item) => {
       const run = scenes[item.key].runs.find((r) => r.num_splats_target === item.target);
       return { ...item, run };
@@ -664,14 +653,13 @@ function renderAblationExplorer() {
     const ticks = isPsnr ? [18, 22, 26, 30, 34] : [0.75, 0.80, 0.85, 0.90, 0.95, 1.0];
 
     el.ablationLegend.innerHTML = `
-      <span class="legend-item"><span class="legend-swatch" style="background:#8b80f9"></span>FP32 3DGS</span>
-      <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>PTQ SNES (Naive)</span>
-      <span class="legend-item"><span class="legend-swatch" style="background:#34d399"></span>Smooth-STE Bayer-QAT SNES</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:#8b80f9"></span>FP32</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>Naive PTQ</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:#34d399"></span>QAT (SNES)</span>
     `;
 
-    let svg = `<svg class="ablation-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="4-specimen quality comparison chart">`;
+    let svg = `<svg class="ablation-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Four-scene quality comparison chart">`;
 
-    // Gridlines
     for (const t of ticks) {
       const y = yScale(t);
       svg += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="rgba(255,255,255,0.07)" />`;
@@ -686,9 +674,9 @@ function renderAblationExplorer() {
       const r = s.run;
       const gx = pad.left + i * groupW + groupW / 2;
       const vals = [
-        { v: r.fp32_test[metric], color: "#8b80f9", label: "FP32" },
-        { v: r.ptq_snes_fixed_point_test[metric], color: "#f59e0b", label: "PTQ" },
-        { v: r.qat_snes_fixed_point_test[metric], color: "#34d399", label: "QAT" },
+        { v: r.fp32_test[metric], color: "#8b80f9" },
+        { v: r.ptq_snes_fixed_point_test[metric], color: "#f59e0b" },
+        { v: r.qat_snes_fixed_point_test[metric], color: "#34d399" },
       ];
       const startX = gx - (3 * barW + 2 * gap) / 2;
 
@@ -703,7 +691,7 @@ function renderAblationExplorer() {
       });
 
       svg += `<text x="${gx}" y="${H - 22}" text-anchor="middle" fill="#eef1f6" font-family="ui-monospace, monospace" font-size="11" font-weight="600">${s.label}</text>`;
-      svg += `<text x="${gx}" y="${H - 8}" text-anchor="middle" fill="#667085" font-family="ui-monospace, monospace" font-size="10">${r.num_splats_exported} splats</text>`;
+      svg += `<text x="${gx}" y="${H - 8}" text-anchor="middle" fill="#667085" font-family="ui-monospace, monospace" font-size="10">${r.num_splats_exported.toLocaleString()} splats</text>`;
       svg += `</g>`;
     });
 
@@ -716,10 +704,10 @@ function renderAblationExplorer() {
       const gain = r.qat_snes_fixed_point_test[metric] - r.ptq_snes_fixed_point_test[metric];
       const gainStr = isPsnr ? `+${gain.toFixed(2)} dB` : `+${gain.toFixed(4)}`;
       el.ablationReadout.innerHTML = `
-        <span><strong>${s.label}</strong> (${r.num_splats_exported} splats · ${(r.bytes_in_rom / 1024).toFixed(1)} KB)</span>
+        <span><strong>${s.label}</strong> (${r.num_splats_exported.toLocaleString()} splats · ${(r.bytes_in_rom / 1024).toFixed(1)} KB)</span>
         <span>FP32: <strong>${fmt(r.fp32_test[metric])}</strong></span>
-        <span>PTQ SNES: <strong>${fmt(r.ptq_snes_fixed_point_test[metric])}</strong></span>
-        <span>Bayer-QAT SNES: <strong class="gain">${fmt(r.qat_snes_fixed_point_test[metric])} (${gainStr})</strong></span>
+        <span>PTQ: <strong>${fmt(r.ptq_snes_fixed_point_test[metric])}</strong></span>
+        <span>QAT: <strong class="gain">${fmt(r.qat_snes_fixed_point_test[metric])} (${gainStr})</strong></span>
       `;
     };
     showReadout(3);
@@ -730,7 +718,6 @@ function renderAblationExplorer() {
     return;
   }
 
-  // Line ablation chart: 256 -> 512 -> (768) -> 1024 -> 2048 for Vision Pro or Iced Boba
   const scData = scenes[state.ablationView];
   const anisoRun = scData.runs.find((r) => r.kind === "anisotropic_3dgs");
   const isoRuns = scData.runs
@@ -747,38 +734,34 @@ function renderAblationExplorer() {
   const yScale = (v) => pad.top + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
 
   el.ablationLegend.innerHTML = `
-    <span class="legend-item"><span class="legend-swatch dashed"></span>Anisotropic FP32 (1024 ceiling)</span>
+    <span class="legend-item"><span class="legend-swatch dashed"></span>Anisotropic FP32</span>
     <span class="legend-item"><span class="legend-swatch" style="background:#8b80f9"></span>Isotropic FP32</span>
-    <span class="legend-item"><span class="legend-swatch" style="background:#34d399"></span>Smooth-STE Bayer-QAT SNES</span>
-    <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>PTQ SNES (Naive)</span>
+    <span class="legend-item"><span class="legend-swatch" style="background:#34d399"></span>QAT (SNES)</span>
+    <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>Naive PTQ</span>
   `;
 
-  let svg = `<svg class="ablation-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Splat count ablation curve">`;
+  let svg = `<svg class="ablation-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Splat count scaling curve">`;
 
-  // Horizontal grid + Y labels
   for (const t of ticks) {
     const y = yScale(t);
     svg += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="rgba(255,255,255,0.07)" />`;
     svg += `<text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" fill="#667085" font-family="ui-monospace, monospace" font-size="11">${isPsnr ? t + " dB" : t.toFixed(2)}</text>`;
   }
 
-  // Vertical X grid + labels (256, 512, 768, 1024, 2048)
   const xTicks = [256, 512, 768, 1024, 2048];
   for (const xt of xTicks) {
     const x = xScale(xt);
     svg += `<line x1="${x}" y1="${pad.top}" x2="${x}" y2="${pad.top + plotH}" stroke="rgba(255,255,255,0.045)" />`;
     svg += `<text x="${x}" y="${H - 16}" text-anchor="middle" fill="#98a2b3" font-family="ui-monospace, monospace" font-size="11">${xt}</text>`;
   }
-  svg += `<text x="${pad.left + plotW / 2}" y="${H - 2}" text-anchor="middle" fill="#667085" font-family="ui-monospace, monospace" font-size="10">SPLAT COUNT (LOG₂ SCALE)</text>`;
+  svg += `<text x="${pad.left + plotW / 2}" y="${H - 2}" text-anchor="middle" fill="#667085" font-family="ui-monospace, monospace" font-size="10">SPLAT COUNT (LOG₂)</text>`;
 
-  // Anisotropic FP32 ceiling line
   if (anisoRun) {
     const ay = yScale(anisoRun.fp32_test[metric]);
     svg += `<line x1="${pad.left}" y1="${ay}" x2="${W - pad.right}" y2="${ay}" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="5 5" opacity="0.7" />`;
     svg += `<text x="${W - pad.right - 4}" y="${ay - 6}" text-anchor="end" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10">Aniso FP32 (1024): ${fmt(anisoRun.fp32_test[metric])}</text>`;
   }
 
-  // Shaded QAT gain ribbon between QAT and PTQ
   const qatPts = isoRuns.map((r) => [xScale(r.num_splats_target), yScale(r.qat_snes_fixed_point_test[metric])]);
   const ptqPts = isoRuns.map((r) => [xScale(r.num_splats_target), yScale(r.ptq_snes_fixed_point_test[metric])]);
   const fp32Pts = isoRuns.map((r) => [xScale(r.num_splats_target), yScale(r.fp32_test[metric])]);
@@ -794,7 +777,6 @@ function renderAblationExplorer() {
   svg += `<path d="${pathOf(ptqPts)}" fill="none" stroke="#f59e0b" stroke-width="2" />`;
   svg += `<path d="${pathOf(qatPts)}" fill="none" stroke="#34d399" stroke-width="2.5" />`;
 
-  // Highlight shipped ROM splat count
   const shippedTarget = state.ablationView === "vision_pro" ? 1024 : 768;
 
   isoRuns.forEach((r, idx) => {
@@ -808,7 +790,7 @@ function renderAblationExplorer() {
     svg += `<rect x="${x - 24}" y="${pad.top}" width="48" height="${plotH}" fill="transparent" />`;
     if (isShipped) {
       svg += `<line x1="${x}" y1="${pad.top}" x2="${x}" y2="${pad.top + plotH}" stroke="rgba(242,193,78,0.45)" stroke-dasharray="3 3" />`;
-      svg += `<text x="${x}" y="${pad.top + 11}" text-anchor="middle" fill="#f2c14e" font-family="ui-monospace, monospace" font-size="9.5">ROM SPEC</text>`;
+      svg += `<text x="${x}" y="${pad.top + 11}" text-anchor="middle" fill="#f2c14e" font-family="ui-monospace, monospace" font-size="9.5">IN ROM</text>`;
     }
     svg += `<circle cx="${x}" cy="${yFp}" r="4" fill="#8b80f9" stroke="#090b10" stroke-width="1.5" />`;
     svg += `<circle cx="${x}" cy="${yPtq}" r="4" fill="#f59e0b" stroke="#090b10" stroke-width="1.5" />`;
@@ -841,13 +823,13 @@ function renderAblationExplorer() {
   });
 }
 
-function populateSpecimenTable() {
+function populateSceneTable() {
   if (!state.metrics || !el.ablationTableBody) return;
   const rows = [
-    { key: "vision_pro", num: "01", target: 1024, fpsIdx: 0 },
-    { key: "iced_boba", num: "02", target: 768, fpsIdx: 1 },
-    { key: "mario", num: "03", target: 1536, fpsIdx: 2 },
-    { key: "link", num: "04", target: 1536, fpsIdx: 3 },
+    { key: "vision_pro", label: "Vision Pro", target: 1024, fpsIdx: 0 },
+    { key: "iced_boba", label: "Iced Boba", target: 768, fpsIdx: 1 },
+    { key: "mario", label: "Mario", target: 1536, fpsIdx: 2 },
+    { key: "link", label: "Link", target: 1536, fpsIdx: 3 },
   ];
 
   el.ablationTableBody.innerHTML = rows
@@ -859,14 +841,13 @@ function populateSpecimenTable() {
       const hw = state.hwFps[row.fpsIdx];
       return `
         <tr>
-          <td class="mono"><span style="color:var(--gold)">${row.num}:</span> ${sc.name}</td>
+          <td class="mono">${row.label}</td>
           <td class="num">${run.num_splats_exported.toLocaleString()}</td>
           <td class="num">${(run.bytes_in_rom / 1024).toFixed(1)} KB</td>
-          <td class="num">${run.fp32_test.psnr_db.toFixed(2)} dB / ${run.fp32_test.ssim.toFixed(4)}</td>
+          <td class="num">${run.fp32_test.psnr_db.toFixed(2)} dB</td>
           <td class="num">${run.ptq_snes_fixed_point_test.psnr_db.toFixed(2)} dB</td>
           <td class="num highlight">${run.qat_snes_fixed_point_test.psnr_db.toFixed(2)} dB (+${gainDb.toFixed(2)})</td>
-          <td class="num highlight">0.000000 (100%)</td>
-          <td class="num gold">${hw.gaus.toFixed(2)} FPS</td>
+          <td class="num gold">${hw.gaus.toFixed(1)} FPS</td>
         </tr>
       `;
     })
@@ -927,17 +908,17 @@ async function init() {
     if (metricsRes && metricsRes.ok) {
       state.metrics = await metricsRes.json();
       renderAblationExplorer();
-      populateSpecimenTable();
+      populateSceneTable();
     }
 
-    buildSpecimenBar();
+    buildSceneBar();
     buildCgramGrid();
     syncControlsUI();
     renderFrameNow();
     el.loadingOverlay.classList.add("hidden");
     requestAnimationFrame(tick);
   } catch (err) {
-    el.loadingOverlay.textContent = `LOAD ERROR: ${err.message}`;
+    el.loadingOverlay.textContent = `Load error: ${err.message}`;
     console.error(err);
   }
 }
