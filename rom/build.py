@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """Reproducible SNES SuperFX 3DGS ROM builder & hardware auditor.
 
-Builds snes-superfx-3dgs/rom/out/snes_3dgs.sfc:
+Builds snes-superfx-3dgs/rom/out/snes_3dgs.sfc (unified multi-scene ROM or
+optional --scene standalone single-specimen ROM):
   1. Generates & SHA-256-verifies ROM LUTs and 4bpp HUD font.
   2. Assembles 65C816 + SuperFX GSU-2 code with asar (verifying <=512B I-cache blocks).
-  3. Embeds SPLATS.BIN linearly at file offset 0x20000 (GSU linear bank $42:$0000).
+  3. Embeds SPLATS.BIN linearly at file offset 0x20000 (GSU linear banks $42..$43),
+     auto-aligning any scene block that would straddle a 64KB linear bank boundary.
   4. Computes & writes valid SNES LoROM header checksum + complement ($7FDC..$7FDF).
-  5. Audits header fields, ROM size, SRAM size, and GSU-2 opcode presence.
+  5. Audits header fields, ROM size, SRAM size, and GSU-2 I-cache compliance.
 """
 
 import argparse
 import os
-import shutil
+import re
 import struct
 import subprocess
 import sys
@@ -22,7 +24,78 @@ OUT_DIR = os.path.join(ROM_DIR, "out")
 GEN_ASSETS = os.path.join(ROM_DIR, "tools", "gen_assets.py")
 
 
-def build_rom(splats_path: str, out_sfc: str) -> None:
+def repack_bank_aligned_splats(splats_data: bytes, scene_filter: str | None = None) -> bytes:
+    """Parse SPLATS.BIN v1, optionally filter to 1 scene, and repack so no scene's
+    palette or splats array straddles a 64KB linear SuperFX bank boundary."""
+    if len(splats_data) < 48 or splats_data[:4] != b"3DGS":
+        raise ValueError("Invalid SPLATS.BIN magic")
+    magic, ver, n_scenes, w, h, focal, cam_dist = struct.unpack_from("<4sHHHHHH", splats_data, 0)
+    assert (ver, w, h, focal) == (1, 160, 128, 128), "SPLATS.BIN header mismatch with SPEC.md"
+
+    parsed = []
+    for s in range(n_scenes):
+        off = 16 + s * 32
+        name_b, n_spl, bg, pal_off, spl_off, res = struct.unpack_from("<16sHHIII", splats_data, off)
+        name = name_b.split(b"\x00", 1)[0].decode("ascii", errors="replace")
+        pal_bytes = splats_data[pal_off : pal_off + 512]
+        spl_bytes = splats_data[spl_off : spl_off + n_spl * 12]
+        assert len(pal_bytes) == 512 and len(spl_bytes) == n_spl * 12
+        parsed.append((s, name_b, name, n_spl, bg, pal_bytes, spl_bytes, res))
+
+    if scene_filter is not None:
+        key = scene_filter.strip().lower()
+        selected = []
+        for item in parsed:
+            s, _, name, *_ = item
+            slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+            if key == str(s) or key == name.lower() or key == slug:
+                selected.append(item)
+        if not selected:
+            avail = [f"{i}:{p[2]}" for i, p in enumerate(parsed)]
+            raise ValueError(f"--scene '{scene_filter}' not found; available: {avail}")
+        parsed = selected
+
+    # Repack with 64KB bank-boundary alignment (each block stays strictly inside 1 bank!)
+    hdr_and_dir_len = 16 + len(parsed) * 32
+    cur = hdr_and_dir_len
+    dir_entries = []
+    chunks = bytearray()
+
+    for idx, (_, name_b, name, n_spl, bg, pal_bytes, spl_bytes, res) in enumerate(parsed):
+        # Ensure palette (512B) does not cross 64KB boundary
+        if (cur & 0xFFFF) + 512 > 65536:
+            pad = 65536 - (cur & 0xFFFF)
+            chunks.extend(b"\x00" * pad)
+            cur += pad
+        pal_off = cur
+        chunks.extend(pal_bytes)
+        cur += 512
+
+        # Ensure splats array (n_spl * 12) does not cross 64KB boundary
+        spl_len = len(spl_bytes)
+        assert spl_len <= 65536, f"Scene '{name}' splats ({spl_len}B) exceed single 64KB GSU bank!"
+        if (cur & 0xFFFF) + spl_len > 65536:
+            pad = 65536 - (cur & 0xFFFF)
+            chunks.extend(b"\x00" * pad)
+            cur += pad
+        spl_off = cur
+        chunks.extend(spl_bytes)
+        cur += spl_len
+
+        dir_entries.append(struct.pack("<16sHHIII", name_b, n_spl, bg, pal_off, spl_off, res))
+        print(
+            f"  Scene {idx}: '{name}' | splats={n_spl} | bg=0x{bg:04X} | "
+            f"pal@${0x42 + (pal_off >> 16):02X}:{pal_off & 0xFFFF:04X} | "
+            f"splats@${0x42 + (spl_off >> 16):02X}:{spl_off & 0xFFFF:04X}"
+        )
+
+    hdr = struct.pack("<4sHHHHHH", b"3DGS", ver, len(parsed), w, h, focal, cam_dist)
+    out = hdr + b"".join(dir_entries) + bytes(chunks)
+    assert len(out) <= 131072, f"Packed SPLATS.BIN ({len(out)}B) exceeds 128KB data slot ($42..$43)"
+    return out
+
+
+def build_rom(splats_path: str, out_sfc: str, scene_filter: str | None = None) -> None:
     os.makedirs(OUT_DIR, exist_ok=True)
 
     # 1. Generate & SHA-256 verify LUTs + HUD font + synthetic test_splats.bin
@@ -32,25 +105,13 @@ def build_rom(splats_path: str, out_sfc: str) -> None:
         raise FileNotFoundError(f"SPLATS.BIN not found: {splats_path}")
 
     with open(splats_path, "rb") as f:
-        splats_data = f.read()
+        raw_splats = f.read()
 
-    # Validate SPLATS.BIN header
-    if len(splats_data) < 48 or splats_data[:4] != b"3DGS":
-        raise ValueError(f"Invalid SPLATS.BIN magic in {splats_path}")
-    magic, ver, n_scenes, w, h, focal, cam_dist = struct.unpack("<4sHHHHHH", splats_data[:16])
-    print(f"SPLATS.BIN: {splats_path} ({len(splats_data)} bytes) | v{ver}, {n_scenes} scenes, {w}x{h}, focal={focal}, dist={cam_dist}")
-    assert (ver, w, h, focal) == (1, 160, 128, 128), "SPLATS.BIN header mismatch with SPEC.md"
-    assert len(splats_data) <= 131072, f"SPLATS.BIN ({len(splats_data)}B) exceeds 128KB ROM data slot!"
-    for s in range(n_scenes):
-        off = 16 + s * 32
-        name_b, n_spl, bg, pal_off, spl_off, _ = struct.unpack("<16sHHIII", splats_data[off : off + 32])
-        name = name_b.split(b"\x00", 1)[0].decode("ascii", errors="replace")
-        print(f"  Scene {s}: '{name}' | splats={n_spl} | bg=0x{bg:04X} | pal@0x{pal_off:04X} | splats@0x{spl_off:04X}")
-        assert pal_off + 512 <= 65536 and spl_off + n_spl * 12 <= 65536, (
-            f"Scene {s} crosses 64KB linear bank $42 boundary (pal@0x{pal_off:X}, splats_end@0x{spl_off+n_spl*12:X})"
-        )
+    print(f"SPLATS.BIN: {splats_path} ({len(raw_splats)} bytes)")
+    packed_splats = repack_bank_aligned_splats(raw_splats, scene_filter=scene_filter)
+    print(f"  Bank-aligned embed size: {len(packed_splats)} / 131072 bytes (Banks $42..$43)")
 
-    # 2. Assemble with asar (also export symbols to audit exact I-cache block sizes!)
+    # 2. Assemble with asar (export symbols to audit exact I-cache block sizes!)
     sym_path = os.path.join(OUT_DIR, "snes_3dgs.sym")
     tmp_sfc = out_sfc + ".tmp"
     cmd = ["asar", "--symbols=wla", f"--symbols-path={sym_path}", SRC_ASM, tmp_sfc]
@@ -81,22 +142,20 @@ def build_rom(splats_path: str, out_sfc: str) -> None:
             print(f"  GSU-2 {blk}: {sz} / 512 bytes ({100.0*sz/512.0:.1f}% of 512B I-cache)")
             assert sz <= 512, f"{blk} exceeded 512B I-cache: {sz} bytes"
 
-    # 4. Embed SPLATS.BIN linearly at file offset 0x20000 (GSU Bank $42:$0000)
+    # 4. Embed packed SPLATS.BIN linearly at file offset 0x20000 (GSU Banks $42..$43)
     with open(tmp_sfc, "rb") as f:
         rom = bytearray(f.read())
     os.remove(tmp_sfc)
 
     assert len(rom) == 262144, f"Expected 256 KB ROM, got {len(rom)} bytes"
-    rom[0x20000 : 0x20000 + len(splats_data)] = splats_data
+    rom[0x20000 : 0x20000 + len(packed_splats)] = packed_splats
 
     # 5. Compute and patch valid SNES LoROM header checksum & complement ($7FDC..$7FDF)
-    # Zero checksum fields, compute sum + 0x01FE (since complement + checksum = 0xFFFF -> byte sum = 0xFF+0xFF=0x1FE)
     rom[0x7FDC:0x7FE0] = b"\x00\x00\xFF\xFF"
     checksum = sum(rom) & 0xFFFF
     complement = checksum ^ 0xFFFF
     struct.pack_into("<HH", rom, 0x7FDC, complement, checksum)
 
-    # Verify checksum holds after patching!
     verify_sum = sum(rom) & 0xFFFF
     assert verify_sum == checksum, f"Checksum self-verify failed: {verify_sum:04X} != {checksum:04X}"
     assert (complement ^ checksum) == 0xFFFF
@@ -120,12 +179,17 @@ def main() -> None:
         help="Path to SPLATS.BIN (default: ../ml/out/splats.bin if present, else out/test_splats.bin)",
     )
     ap.add_argument(
+        "--scene",
+        default=None,
+        help="Optional single scene index/name/slug (e.g. 'mario', 'link', '0') for standalone ROM build",
+    )
+    ap.add_argument(
         "--out",
         default=os.path.join(OUT_DIR, "snes_3dgs.sfc"),
         help="Output .sfc ROM path",
     )
     args = ap.parse_args()
-    build_rom(args.splats, args.out)
+    build_rom(args.splats, args.out, scene_filter=args.scene)
 
 
 if __name__ == "__main__":

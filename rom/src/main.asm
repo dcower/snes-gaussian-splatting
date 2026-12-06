@@ -40,13 +40,15 @@ lorom
 !JOY_NEW     = $22      ; newly pressed buttons
 !NUM_SCENES  = $24      ; from SPLATS.BIN header
 !CUR_NSPLATS = $26      ; active specimen splat count
-!CUR_SPLOFF  = $28      ; active specimen splats byte offset in bank $42
-!CUR_PALOFF  = $2A      ; active specimen palette byte offset in bank $42
+!CUR_SPLOFF  = $28      ; active specimen splats byte offset in CUR_SPLBANK
+!CUR_PALOFF  = $2A      ; active specimen palette byte offset in CUR_PALBANK
 !DEF_CAMDIST = $2C      ; default cam_dist from SPLATS.BIN header
 !CUR_CAMDIST = $2E      ; current cam_dist (L/R zoom)
 !AUTO_ORBIT  = $30      ; 1 = auto-turntable spin (default ON!), 0 = manual
 !PREV_VBL    = $32      ; vblank count at start of frame
 !RENDER_MODE = $34      ; 0 = Full Gaussian Blend (GAUS), 1 = Point Cloud (PTS)
+!CUR_SPLBANK = $36      ; active specimen splats ROM bank ($42..$43)
+!CUR_PALBANK = $38      ; active specimen palette ROM bank ($42..$43)
 !HUD_ROW_BUF = $0300    ; 64-byte (32-tile) staging buffer in WRAM for HUD DMA
 
 ; ---- SNES SuperFX LoROM Header ($00:FFB0..$00:FFFF) ----
@@ -406,8 +408,8 @@ LaunchGsuFrame:
     sta $700006              ; V_NSPLATS
     lda !CUR_SPLOFF
     sta $700008              ; V_SPLOFF
-    lda #$0042
-    sta $70000A              ; V_SPLBANK = $42
+    lda !CUR_SPLBANK
+    sta $70000A              ; V_SPLBANK ($42 + high word of splats_offset)
     lda !RENDER_MODE
     sta $700048              ; V_RMODE (0=Gaussian Blend, 1=Point Cloud)
 
@@ -688,10 +690,16 @@ LoadActiveScene:
     sta !CUR_NSPLATS
     lda $420014,x
     sta !CUR_PALOFF
+    lda $420016,x
+    clc : adc #$0042
+    sta !CUR_PALBANK
     lda $420018,x
     sta !CUR_SPLOFF
+    lda $42001A,x
+    clc : adc #$0042
+    sta !CUR_SPLBANK
 
-    ; DMA 512 bytes (256 BGR555 colors) from $42:CUR_PALOFF -> CGRAM $00
+    ; DMA 512 bytes (256 BGR555 colors) from CUR_PALBANK:CUR_PALOFF -> CGRAM $00
     sep #$20
     stz $2121
     rep #$20
@@ -702,7 +710,7 @@ LoadActiveScene:
     lda #512
     sta $4305
     sep #$20
-    lda #$42
+    lda !CUR_PALBANK
     sta $4304
     lda #$01
     sta $420B
