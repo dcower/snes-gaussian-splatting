@@ -23,6 +23,7 @@ import {
 } from "./gsu3dgs.js";
 
 const SCENE_LABELS = ["Vision Pro", "Iced Boba", "Mario", "Link"];
+const DEFAULT_SCENE_GAUS_FPS = [6.79, 7.29, 6.79, 7.95];
 
 // Perceptual Far (deep indigo) -> Mid (violet/amber) -> Near (bright gold) ramp in ABGR32
 function buildDepthRampRgba() {
@@ -325,7 +326,7 @@ function renderStageBayer(proj, rgba32, limitCount = proj.count) {
   }
 }
 
-export function createVisualExplainer({ onSelectScene } = {}) {
+export function createVisualExplainer({ onSelectScene, onInspectAssembly } = {}) {
   const els = {
     scenePills: document.getElementById("exp-scene-pills"),
     stageProject: document.getElementById("exp-stage-project"),
@@ -337,6 +338,38 @@ export function createVisualExplainer({ onSelectScene } = {}) {
     metaDepth: document.getElementById("exp-meta-depth"),
     metaDiscs: document.getElementById("exp-meta-discs"),
     metaBayer: document.getElementById("exp-meta-bayer"),
+
+    // Rotation Cost & Frame Budget widget
+    rotPanel: document.getElementById("rot-explainer-panel"),
+    rotSceneChip: document.getElementById("rot-scene-chip"),
+    rotModeTabs: document.getElementById("rot-mode-tabs"),
+    rotTotalMs: document.getElementById("rot-total-ms"),
+    rotFpsBadge: document.getElementById("rot-fps-badge"),
+    rotSharePill: document.getElementById("rot-share-pill"),
+    rotScaleNote: document.getElementById("rot-scale-note"),
+    rotBarTrack: document.getElementById("rot-bar-track"),
+    rotSegRotate: document.getElementById("rot-seg-rotate"),
+    rotSegRaster: document.getElementById("rot-seg-raster"),
+    rotSegDma: document.getElementById("rot-seg-dma"),
+    rotSegRotateTxt: document.getElementById("rot-seg-rotate-txt"),
+    rotSegRasterTxt: document.getElementById("rot-seg-raster-txt"),
+    rotSegDmaTxt: document.getElementById("rot-seg-dma-txt"),
+    rotRefMarker: document.getElementById("rot-ref-marker"),
+    rotRefLabel: document.getElementById("rot-ref-label"),
+    rotTicks: document.getElementById("rot-ticks"),
+    rotLegRotate: document.getElementById("rot-leg-rotate"),
+    rotLegRasterLbl: document.getElementById("rot-leg-raster-lbl"),
+    rotLegRaster: document.getElementById("rot-leg-raster"),
+    rotLegDmaLbl: document.getElementById("rot-leg-dma-lbl"),
+    rotLegDma: document.getElementById("rot-leg-dma"),
+    rotVerdict: document.getElementById("rot-verdict"),
+    rotFmultTotal: document.getElementById("rot-fmult-total"),
+    rotFillRatio: document.getElementById("rot-fill-ratio"),
+    rotMiniPts: document.getElementById("rot-mini-pts"),
+    rotMiniGaus: document.getElementById("rot-mini-gaus"),
+    rotMiniStock: document.getElementById("rot-mini-stock"),
+    rotJumpAsm: document.getElementById("rot-jump-asm"),
+    rotTryPointCloud: document.getElementById("rot-try-pointcloud"),
 
     splatGpu: document.getElementById("exp-splat-gpu"),
     splatBayerGrid: document.getElementById("exp-bayer-grid"),
@@ -357,7 +390,7 @@ export function createVisualExplainer({ onSelectScene } = {}) {
 
   // Bail gracefully if explainer markup is not on the page
   if (!els.stageProject || !els.splatGpu || !els.scrubCanvas) {
-    return { setData() {}, setScene() {}, setCamera() {} };
+    return { setData() {}, setHwFps() {}, setScene() {}, setCamera() {} };
   }
 
   const stageCtxs = [
@@ -396,6 +429,10 @@ export function createVisualExplainer({ onSelectScene } = {}) {
     playing: false,
     playRafId: 0,
     playLastTs: 0,
+
+    // Frame budget & rotation breakdown state
+    rotMode: "gaussian", // "gaussian" | "pointcloud" | "stock"
+    hwGausFps: DEFAULT_SCENE_GAUS_FPS.slice(),
   };
 
   /* ---- Build Static 4x4 Bayer Matrix Cells ---- */
@@ -843,6 +880,195 @@ export function createVisualExplainer({ onSelectScene } = {}) {
     syncPlayButton();
   }
 
+  /* ---- 4. Rotation Cost & Live Frame Budget Breakdown ---- */
+  function setRotMode(mode) {
+    local.rotMode = mode;
+    if (els.rotModeTabs) {
+      els.rotModeTabs.querySelectorAll("[data-rot-mode]").forEach((btn) => {
+        const active = btn.dataset.rotMode === mode;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", String(active));
+      });
+    }
+    renderRotationBudget();
+  }
+
+  function renderRotationBudget() {
+    if (!els.rotPanel) return;
+
+    const sc = local.splatsFile ? local.splatsFile.scenes[local.sceneIdx] : null;
+    const sceneName = SCENE_LABELS[local.sceneIdx] || (sc ? sc.name : "Vision Pro");
+    const n = sc ? sc.numSplats : 1016;
+    const gausFps = local.hwGausFps[local.sceneIdx] || DEFAULT_SCENE_GAUS_FPS[local.sceneIdx] || 6.8;
+
+    // Grounded SuperFX GSU-2 (21.47 MHz) cycle budget from rom/src/gsu_3dgs.asm:
+    // ~170 cycles/splat (~7.8 us/splat) for 12B ROM read, 8-FMULT rotate, 3-FMULT project, cull, & bucket link.
+    const rotMs = Math.max(4, Math.round(n * 0.0078));
+    const dmaMs = 36; // 5 ms FB clear + 2x10 KB VRAM DMA & VBlank sync
+    const gausTotalMs = Math.round(1000 / gausFps);
+    const gausRasterMs = Math.max(45, gausTotalMs - rotMs - dmaMs);
+
+    // Point Cloud (X) skips the Gaussian disc loop (plots 2x2 center dots)
+    const ptsRasterMs = Math.round(12 + n * 0.010);
+    const ptsTotalMs = rotMs + ptsRasterMs + dmaMs;
+    const ptsFps = 1000 / ptsTotalMs;
+
+    // Stock 3.58 MHz SNES 5A22 CPU (no 16x16 multiply, no hardware PLOT bitplane packer)
+    const stockRotMs = Math.round(n * 0.155);
+    const stockRasterMs = Math.round(gausRasterMs * 18);
+    const stockTotalMs = stockRotMs + stockRasterMs + dmaMs;
+    const stockFps = 1000 / stockTotalMs;
+
+    if (els.rotSceneChip) {
+      els.rotSceneChip.textContent = `${sceneName} · ${n.toLocaleString()} splats`;
+    }
+    if (els.rotFmultTotal) {
+      els.rotFmultTotal.textContent = `${(n * 11).toLocaleString()} FMULTs / frame`;
+    }
+    if (els.rotFillRatio) {
+      const ratio = (gausRasterMs / Math.max(1, rotMs)).toFixed(1);
+      els.rotFillRatio.textContent = `Disc fill is ${ratio}× rotation`;
+    }
+    if (els.rotMiniPts) els.rotMiniPts.textContent = `~${ptsFps.toFixed(1)} FPS`;
+    if (els.rotMiniGaus) els.rotMiniGaus.textContent = `${gausFps.toFixed(1)} FPS`;
+    if (els.rotMiniStock) {
+      els.rotMiniStock.textContent = stockFps < 0.5 ? "< 0.5 FPS" : `${stockFps.toFixed(1)} FPS`;
+    }
+
+    const mode = local.rotMode;
+    let totalMs = gausTotalMs;
+    let fpsLabel = `${gausFps.toFixed(1)} FPS`;
+    let segRot = rotMs;
+    let segRas = gausRasterMs;
+    let segDma = dmaMs;
+    let maxScale = 160;
+    let ticks = ["0 ms", "40 ms", "80 ms", "120 ms", "160 ms"];
+    let scaleNote = "Scale: 0–160 ms SuperFX frame window";
+    let rasterLabel = "Bayer Gaussian discs";
+    let dmaLabel = "Clear FB & VRAM DMA";
+    let verdict = "";
+    let shareText = "";
+
+    const isStock = mode === "stock";
+    els.rotPanel.classList.toggle("is-stock-mode", isStock);
+
+    if (mode === "gaussian") {
+      const rotPct = Math.max(1, Math.round((rotMs / gausTotalMs) * 100));
+      shareText = `3D rotation: ${rotPct}% of frame`;
+      verdict =
+        `For ${sceneName}'s ${n.toLocaleString()} splats, 3D rotation, projection, culling, and bucket sorting take just ~${rotMs} ms (${rotPct}%). ` +
+        `Filling overlapping Bayer-dithered discs takes ~${gausRasterMs} ms—the real bottleneck.`;
+    } else if (mode === "pointcloud") {
+      totalMs = ptsTotalMs;
+      fpsLabel = `${ptsFps.toFixed(1)} FPS`;
+      segRot = rotMs;
+      segRas = ptsRasterMs;
+      segDma = dmaMs;
+      const rotPct = Math.max(1, Math.round((rotMs / ptsTotalMs) * 100));
+      shareText = `3D rotation: still ${rotMs} ms (${rotPct}%)`;
+      rasterLabel = "2×2 point PLOT";
+      verdict =
+        `Pressing X skips the Bayer disc loop completely. The ~${rotMs} ms 3D transform pass is unchanged, ` +
+        `pixel plotting drops from ~${gausRasterMs} ms to ~${ptsRasterMs} ms, and framerate jumps from ${gausFps.toFixed(1)} to ~${ptsFps.toFixed(1)} FPS.`;
+    } else {
+      totalMs = stockTotalMs;
+      fpsLabel = stockFps < 0.5 ? "< 0.5 FPS" : `${stockFps.toFixed(1)} FPS`;
+      segRot = stockRotMs;
+      segRas = stockRasterMs;
+      segDma = dmaMs;
+      maxScale = Math.max(2200, Math.ceil((stockTotalMs * 1.06) / 400) * 400);
+      ticks = [
+        "0 ms",
+        `${Math.round(maxScale * 0.25)} ms`,
+        `${Math.round(maxScale * 0.5)} ms`,
+        `${Math.round(maxScale * 0.75)} ms`,
+        `${maxScale.toLocaleString()} ms`,
+      ];
+      scaleNote = `Scale zoomed out to 0–${maxScale.toLocaleString()} ms (6× slower clock, no FMULT/PLOT)`;
+      rasterLabel = "Software 8-bitplane fill";
+      shareText = `Rotation alone: ~${stockRotMs} ms`;
+      verdict =
+        `Without a 16×16 hardware multiplier, a stock 3.58 MHz SNES burns ~${stockRotMs} ms just rotating ${n.toLocaleString()} points—` +
+        `${stockRotMs >= gausTotalMs ? "longer than an entire rendered SuperFX frame" : "nearly a full SuperFX frame"} before plotting a single 8-bitplane pixel.`;
+    }
+
+    if (els.rotTotalMs) els.rotTotalMs.textContent = `~${totalMs.toLocaleString()} ms / frame`;
+    if (els.rotFpsBadge) {
+      els.rotFpsBadge.textContent = fpsLabel;
+      els.rotFpsBadge.className =
+        "rot-fps-badge" +
+        (mode === "pointcloud" ? " is-fast" : mode === "stock" ? " is-slow" : "");
+    }
+    if (els.rotSharePill) els.rotSharePill.textContent = shareText;
+    if (els.rotScaleNote) els.rotScaleNote.textContent = scaleNote;
+
+    const rotPctW = Math.min(100, (segRot / maxScale) * 100);
+    const rasPctW = Math.min(100 - rotPctW, (segRas / maxScale) * 100);
+    const dmaPctW = Math.min(100 - rotPctW - rasPctW, (segDma / maxScale) * 100);
+
+    const setSeg = (segEl, txtEl, pctW, label) => {
+      if (!segEl) return;
+      segEl.style.width = `${Math.max(1.4, pctW).toFixed(2)}%`;
+      if (txtEl) {
+        txtEl.textContent = label;
+        txtEl.style.opacity = pctW >= 10.5 ? "1" : "0";
+      }
+    };
+
+    setSeg(els.rotSegRotate, els.rotSegRotateTxt, rotPctW, `${segRot} ms`);
+    setSeg(els.rotSegRaster, els.rotSegRasterTxt, rasPctW, `${segRas.toLocaleString()} ms`);
+    setSeg(els.rotSegDma, els.rotSegDmaTxt, dmaPctW, `${segDma} ms`);
+
+    if (els.rotRefMarker) {
+      els.rotRefMarker.hidden = !isStock;
+      if (isStock) {
+        const refPct = Math.min(92, (gausTotalMs / maxScale) * 100);
+        els.rotRefMarker.style.left = `${refPct.toFixed(2)}%`;
+        if (els.rotRefLabel) {
+          els.rotRefLabel.textContent = `Full SuperFX frame (~${gausTotalMs} ms)`;
+        }
+      }
+    }
+
+    if (els.rotTicks) {
+      const spans = els.rotTicks.querySelectorAll("span");
+      ticks.forEach((t, i) => {
+        if (spans[i]) spans[i].textContent = t;
+      });
+    }
+
+    if (els.rotLegRotate) els.rotLegRotate.textContent = `~${segRot} ms`;
+    if (els.rotLegRasterLbl) els.rotLegRasterLbl.innerHTML = `<strong>${rasterLabel}</strong>`;
+    if (els.rotLegRaster) els.rotLegRaster.textContent = `~${segRas.toLocaleString()} ms`;
+    if (els.rotLegDmaLbl) els.rotLegDmaLbl.innerHTML = `<strong>${dmaLabel}</strong>`;
+    if (els.rotLegDma) els.rotLegDma.textContent = `~${segDma} ms`;
+    if (els.rotVerdict) els.rotVerdict.textContent = verdict;
+    if (els.rotTryPointCloud) {
+      els.rotTryPointCloud.textContent =
+        mode === "pointcloud" ? "Back to Gaussian Blend →" : "Compare Point Cloud (X) →";
+    }
+  }
+
+  if (els.rotModeTabs) {
+    els.rotModeTabs.querySelectorAll("[data-rot-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => setRotMode(btn.dataset.rotMode));
+    });
+  }
+
+  if (els.rotJumpAsm) {
+    els.rotJumpAsm.addEventListener("click", () => {
+      if (typeof onInspectAssembly === "function") {
+        onInspectAssembly(0);
+      }
+    });
+  }
+
+  if (els.rotTryPointCloud) {
+    els.rotTryPointCloud.addEventListener("click", () => {
+      setRotMode(local.rotMode === "pointcloud" ? "gaussian" : "pointcloud");
+    });
+  }
+
   /* ---- Recompute Projection & Redraw ---- */
   function recomputeAndRender() {
     if (!local.splatsFile) return;
@@ -859,11 +1085,13 @@ export function createVisualExplainer({ onSelectScene } = {}) {
 
     syncScenePills();
     renderPipeline();
+    renderRotationBudget();
     renderSingleSplat();
     renderScrubber();
   }
 
-  // Render initial Single-Splat Inspector immediately even before splats.bin arrives
+  // Render initial Single-Splat Inspector & Rotation Budget immediately even before splats.bin arrives
+  renderRotationBudget();
   renderSingleSplat();
 
   const api = {
@@ -872,6 +1100,14 @@ export function createVisualExplainer({ onSelectScene } = {}) {
       local.camDist = splatsFile.camDist || DEFAULT_CAM_DIST;
       buildScenePills();
       recomputeAndRender();
+    },
+    setHwFps(hwFpsList) {
+      if (Array.isArray(hwFpsList) && hwFpsList.length) {
+        local.hwGausFps = hwFpsList.map((row, idx) =>
+          row && typeof row.gaus === "number" ? row.gaus : DEFAULT_SCENE_GAUS_FPS[idx] || 6.8
+        );
+        renderRotationBudget();
+      }
     },
     setScene(sceneIdx, opts = {}) {
       if (!local.splatsFile) return;

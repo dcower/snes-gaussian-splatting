@@ -3181,3 +3181,646 @@ code,
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ---- Rotation Cost & Real Frame Budget Explainer ---- */
+.rot-panel {
+  margin-bottom: 18px;
+  border-color: rgba(242, 193, 78, 0.24);
+  background:
+    radial-gradient(560px 220px at 0% 0%, rgba(52, 211, 153, 0.055), transparent 65%),
+    radial-gradient(480px 200px at 100% 0%, rgba(242, 193, 78, 0.05), transparent 60%),
+    var(--bg-elev);
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.rot-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 18px;
+}
+
+.rot-head-copy {
+  flex: 1 1 420px;
+  min-width: 0;
+  max-width: 630px;
+}
+
+.rot-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--emerald);
+  margin-bottom: 4px;
+}
+
+.rot-title {
+  margin: 0 0 6px;
+  font-size: clamp(1rem, 1.6vw, 1.18rem);
+  font-weight: 650;
+  letter-spacing: -0.018em;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.rot-lede {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.rot-lede strong {
+  color: var(--text);
+}
+
+.rot-lede code,
+.rot-insight-card p code,
+.rot-insight-card h4 code,
+.rot-cov-ops code,
+.ct-rot-budget-strip code {
+  font-size: 0.88em;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 4px;
+  color: var(--text);
+}
+
+.rot-head-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.rot-scene-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.rot-mode-tabs {
+  max-width: 100%;
+}
+
+.rot-budget-box {
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 13px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rot-budget-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+}
+
+.rot-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rot-total-ms {
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.rot-fps-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-line);
+  color: var(--gold);
+}
+
+.rot-fps-badge.is-fast {
+  background: rgba(52, 211, 153, 0.14);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: var(--emerald);
+}
+
+.rot-fps-badge.is-slow {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.48);
+  color: #fca5a5;
+}
+
+.rot-share-pill {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--emerald);
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: rgba(52, 211, 153, 0.08);
+  border: 1px solid rgba(52, 211, 153, 0.22);
+}
+
+.rot-panel.is-stock-mode .rot-share-pill {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.3);
+}
+
+.rot-scale-note {
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  color: var(--text-dim);
+}
+
+.rot-bar-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.rot-bar-track {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 30px;
+  border-radius: 7px;
+  background: #07090f;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.rot-seg {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  transition: width 280ms cubic-bezier(0.22, 1, 0.36, 1), background 200ms ease;
+  min-width: 4px;
+}
+
+.rot-seg + .rot-seg {
+  border-left: 1px solid rgba(9, 11, 16, 0.75);
+}
+
+.rot-seg-rotate {
+  background: linear-gradient(90deg, #059669, #34d399);
+  color: #06140e;
+}
+
+.rot-seg-raster {
+  background: linear-gradient(90deg, #d97706, #f2c14e);
+  color: #161005;
+}
+
+.rot-seg-dma {
+  background: linear-gradient(90deg, #5b51d6, #8b80f9);
+  color: #f5f3ff;
+}
+
+.rot-panel.is-stock-mode .rot-seg-rotate {
+  background: linear-gradient(90deg, #ea580c, #fb923c);
+  color: #1c0903;
+}
+
+.rot-panel.is-stock-mode .rot-seg-raster {
+  background: linear-gradient(90deg, #991b1b, #ef4444);
+  color: #fef2f2;
+}
+
+.rot-seg-txt {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  font-weight: 700;
+  padding: 0 6px;
+  transition: opacity 150ms ease;
+}
+
+.rot-ref-marker {
+  position: absolute;
+  top: -3px;
+  height: 36px;
+  border-left: 2px dashed var(--gold);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.rot-ref-label {
+  position: absolute;
+  left: 6px;
+  top: -19px;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(9, 11, 16, 0.92);
+  border: 1px solid var(--gold-line);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: var(--gold);
+}
+
+.rot-panel.is-stock-mode .rot-bar-stage {
+  padding-top: 18px;
+}
+
+.rot-panel.is-stock-mode .rot-ref-marker {
+  top: 15px;
+}
+
+.rot-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 0.63rem;
+  color: var(--text-dim);
+}
+
+.rot-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding-top: 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.rot-leg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.rot-leg-item strong {
+  color: var(--text);
+  font-weight: 560;
+}
+
+.rot-leg-val {
+  color: var(--text);
+  font-size: 0.73rem;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.rot-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.rot-dot-rotate {
+  background: var(--emerald);
+}
+
+.rot-dot-raster {
+  background: var(--gold);
+}
+
+.rot-dot-dma {
+  background: var(--indigo);
+}
+
+.rot-panel.is-stock-mode .rot-dot-rotate {
+  background: #fb923c;
+}
+
+.rot-panel.is-stock-mode .rot-dot-raster {
+  background: #ef4444;
+}
+
+.rot-verdict {
+  margin: 0;
+  font-size: 0.79rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+/* 3 Insight Cards */
+.rot-insights-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.rot-insight-card {
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rot-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rot-card-num {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(52, 211, 153, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--emerald);
+}
+
+.rot-insight-card h4 {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 620;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.rot-insight-card p {
+  margin: 0;
+  font-size: 0.79rem;
+  line-height: 1.52;
+  color: var(--text-muted);
+}
+
+.rot-insight-card p strong {
+  color: var(--text);
+}
+
+.rot-matrix-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+}
+
+.rot-mat-row {
+  display: grid;
+  grid-template-columns: 24px repeat(3, minmax(0, 1fr)) 60px;
+  align-items: center;
+  gap: 4px;
+}
+
+.rot-mat-axis {
+  color: var(--text-muted);
+}
+
+.rot-mat-cell {
+  text-align: center;
+  padding: 2px 3px;
+  border-radius: 4px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.rot-mat-cell.is-zero {
+  background: rgba(52, 211, 153, 0.08);
+  border-color: rgba(52, 211, 153, 0.38);
+  border-style: dashed;
+  color: var(--emerald);
+  font-weight: 700;
+}
+
+.rot-mat-cnt {
+  text-align: right;
+  color: var(--gold);
+  font-size: 0.64rem;
+  white-space: nowrap;
+}
+
+.rot-cov-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+.rot-cov-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+}
+
+.rot-cov-row.is-snes {
+  background: rgba(52, 211, 153, 0.08);
+  border-color: rgba(52, 211, 153, 0.34);
+  color: var(--emerald);
+}
+
+.rot-cov-lbl {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rot-cov-ops {
+  text-align: right;
+}
+
+.rot-speed-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.7rem;
+}
+
+.rot-speed-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.rot-speed-row.is-fast {
+  background: rgba(52, 211, 153, 0.08);
+  border-color: rgba(52, 211, 153, 0.34);
+  color: var(--text);
+}
+
+.rot-speed-row.is-fast strong {
+  color: var(--emerald);
+}
+
+.rot-speed-row.is-gaus strong {
+  color: var(--gold);
+}
+
+.rot-speed-row.is-stock {
+  color: var(--text-dim);
+}
+
+.rot-speed-row.is-stock strong {
+  color: #fca5a5;
+}
+
+.rot-card-foot {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  font-size: 0.69rem;
+  color: var(--text-dim);
+}
+
+.rot-card-foot .mono {
+  color: var(--text-muted);
+}
+
+.rot-foot-note {
+  font-family: var(--font-mono);
+  color: var(--emerald);
+}
+
+.rot-asm-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--gold);
+  transition: opacity 120ms ease;
+}
+
+.rot-asm-link:hover {
+  opacity: 0.8;
+  text-decoration: underline;
+}
+
+/* Step 01 compact assembly tie-in */
+.ct-rot-budget-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: rgba(52, 211, 153, 0.07);
+  border: 1px solid rgba(52, 211, 153, 0.26);
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  color: var(--text-muted);
+}
+
+.ct-rot-budget-strip strong {
+  color: var(--emerald);
+}
+
+@media (max-width: 920px) {
+  .rot-insights-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rot-head-right {
+    align-items: flex-start;
+    width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .rot-panel {
+    padding: 13px 12px;
+    gap: 12px;
+  }
+
+  .rot-mode-tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .rot-mode-tabs .seg-btn {
+    padding: 5px 4px;
+    font-size: 0.65rem;
+    min-height: 36px;
+    text-align: center;
+  }
+
+  .rot-budget-box {
+    padding: 11px 10px;
+  }
+
+  .rot-legend {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .rot-leg-item {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .rot-leg-val {
+    margin-left: auto;
+  }
+
+  .rot-cov-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .rot-cov-ops {
+    text-align: left;
+  }
+}

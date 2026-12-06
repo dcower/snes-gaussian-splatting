@@ -82,7 +82,7 @@ const STEPS = [
     blockTag: "Cache Block 1 · $01:8200",
     lineRange: "L235–246",
     summary:
-      "The SuperFX multiplies a 16-bit splat coordinate by a Q1.15 camera matrix row using single-cycle FMULT, accumulating view depth vz in R3 and branching early if behind the near plane.",
+      "The 3×3 Q1.15 camera matrix is built once per frame with R01 = 0 (no roll). Each splat runs just 8 four-cycle hardware FMULTs to rotate (3 vz, 2 vx, 3 vy) plus 3 to project—only ~10–12 ms for 1,500 splats.",
     lines: [
       [235, "; Compute vz_rel = fmult(x,R20) + fmult(y,R21) + fmult(z,R22) + (cam_dist-8192)"],
       [236, "    lms r6, (!V_R20)"],
@@ -358,6 +358,10 @@ export function createSnesCodeTour(container) {
                 <input type="range" class="studio-range" id="snes-ct-yaw" min="0" max="255" value="28" />
               </div>
               <div class="ct-reg-grid" id="snes-ct-regs-0"></div>
+              <div class="ct-rot-budget-strip">
+                <span><strong>8 FMULTs</strong> rotate (<code>R01 = 0</code>) + <strong>3</strong> project</span>
+                <span>Isotropic radius: <strong>1 FMULT</strong> · ~10–12 ms / 1,500 splats</span>
+              </div>
             </div>
 
             <!-- Panel 1: Zero-Division Projection INV_Z_LUT -->
@@ -1176,6 +1180,9 @@ export function createSnesCodeTour(container) {
       st.sceneIdx = idx;
       pickRepresentativeSplat();
       renderActiveVisual();
+    },
+    setStep(idx) {
+      setStep(idx);
     },
   };
 }

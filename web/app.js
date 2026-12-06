@@ -59,8 +59,14 @@ const state = {
 };
 
 const scratch = createRenderScratch(2048, WIDTH, HEIGHT);
+let activateArchTab = null;
 const explainer = createVisualExplainer({
   onSelectScene: (idx) => selectScene(idx),
+  onInspectAssembly: (stepIdx = 0) => {
+    if (typeof activateArchTab === "function") {
+      activateArchTab("assembly", stepIdx);
+    }
+  },
 });
 const codeTour = createSnesCodeTour(document.getElementById("code-tour-root"));
 
@@ -634,6 +640,10 @@ function applyRomMetrics(rm) {
   if (tests.scene2_front_snes9x?.measured_fps) state.hwFps[2].gaus = tests.scene2_front_snes9x.measured_fps;
   if (tests.scene3_front_snes9x?.measured_fps) state.hwFps[3].gaus = tests.scene3_front_snes9x.measured_fps;
 
+  if (typeof explainer.setHwFps === "function") {
+    explainer.setHwFps(state.hwFps);
+  }
+
   const ic = rm.audit?.icache_blocks_bytes;
   if (ic) {
     const updateBar = (bytes, valEl, fillEl) => {
@@ -907,7 +917,7 @@ function setupArchTabs() {
   const panelAsm = document.getElementById("arch-panel-assembly");
   if (!tabs.length || !panelVisual || !panelAsm) return;
 
-  const activate = (which) => {
+  const activate = (which, stepIdx) => {
     const isAsm = which === "assembly";
     tabs.forEach((btn) => {
       const on = btn.dataset.archTab === which;
@@ -919,7 +929,13 @@ function setupArchTabs() {
     panelAsm.hidden = !isAsm;
     panelAsm.classList.toggle("is-active", isAsm);
     codeTour.setVisible(isAsm);
+    if (isAsm && typeof stepIdx === "number" && typeof codeTour.setStep === "function") {
+      codeTour.setStep(stepIdx);
+      const tabBar = document.querySelector(".arch-tabs-bar");
+      if (tabBar) tabBar.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   };
+  activateArchTab = activate;
 
   tabs.forEach((btn) => {
     btn.addEventListener("click", () => activate(btn.dataset.archTab));

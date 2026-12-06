@@ -311,6 +311,190 @@
           </div>
         </div>
 
+        <!-- Rotation Cost & Real Frame Budget Breakdown -->
+        <div class="panel rot-panel" id="rot-explainer-panel">
+          <div class="rot-header">
+            <div class="rot-head-copy">
+              <div class="rot-kicker">The Surprising Bottleneck</div>
+              <h3 class="rot-title">Wait — isn't rotating 1,500 3D points crazy expensive?</h3>
+              <p class="rot-lede">
+                Not on a 21.47&nbsp;MHz SuperFX. Rotating, projecting, culling, and bucket-sorting every splat takes only
+                <strong>~10–12&nbsp;ms</strong> (~10% of the frame). Filling overlapping Bayer-dithered discs takes
+                <strong>~100&nbsp;ms</strong>—which is why pressing <code>X</code> (Point Cloud) jumps straight from
+                ~7–8&nbsp;FPS to <strong>13–16&nbsp;FPS</strong>.
+              </p>
+            </div>
+            <div class="rot-head-right">
+              <span class="rot-scene-chip" id="rot-scene-chip">Vision Pro · 1,016 splats</span>
+              <div class="segmented rot-mode-tabs" id="rot-mode-tabs" role="tablist" aria-label="Frame budget comparison">
+                <button type="button" class="seg-btn active" data-rot-mode="gaussian" role="tab" aria-selected="true">Gaussian Blend</button>
+                <button type="button" class="seg-btn" data-rot-mode="pointcloud" role="tab" aria-selected="false">Point Cloud (X)</button>
+                <button type="button" class="seg-btn" data-rot-mode="stock" role="tab" aria-selected="false">Stock SNES</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="rot-budget-box" aria-live="polite">
+            <div class="rot-budget-top">
+              <div class="rot-headline">
+                <span class="rot-total-ms" id="rot-total-ms">~147 ms / frame</span>
+                <span class="rot-fps-badge" id="rot-fps-badge">6.8 FPS</span>
+                <span class="rot-share-pill" id="rot-share-pill">3D rotation: 5% of frame</span>
+              </div>
+              <div class="rot-scale-note" id="rot-scale-note">Scale: 0–160 ms SuperFX frame window</div>
+            </div>
+
+            <div class="rot-bar-stage">
+              <div class="rot-bar-track" id="rot-bar-track">
+                <div class="rot-seg rot-seg-rotate" id="rot-seg-rotate" style="width: 5%">
+                  <span class="rot-seg-txt" id="rot-seg-rotate-txt">8 ms</span>
+                </div>
+                <div class="rot-seg rot-seg-raster" id="rot-seg-raster" style="width: 65%">
+                  <span class="rot-seg-txt" id="rot-seg-raster-txt">104 ms</span>
+                </div>
+                <div class="rot-seg rot-seg-dma" id="rot-seg-dma" style="width: 22%">
+                  <span class="rot-seg-txt" id="rot-seg-dma-txt">35 ms</span>
+                </div>
+              </div>
+              <div class="rot-ref-marker" id="rot-ref-marker" hidden>
+                <span class="rot-ref-label" id="rot-ref-label">Full SuperFX frame (~147 ms)</span>
+              </div>
+              <div class="rot-ticks" id="rot-ticks" aria-hidden="true">
+                <span>0 ms</span>
+                <span>40 ms</span>
+                <span>80 ms</span>
+                <span>120 ms</span>
+                <span>160 ms</span>
+              </div>
+            </div>
+
+            <div class="rot-legend">
+              <div class="rot-leg-item">
+                <span class="rot-dot rot-dot-rotate"></span>
+                <span><strong>Rotate, project &amp; sort</strong></span>
+                <span class="mono rot-leg-val" id="rot-leg-rotate">8 ms</span>
+              </div>
+              <div class="rot-leg-item">
+                <span class="rot-dot rot-dot-raster"></span>
+                <span id="rot-leg-raster-lbl"><strong>Bayer Gaussian discs</strong></span>
+                <span class="mono rot-leg-val" id="rot-leg-raster">104 ms</span>
+              </div>
+              <div class="rot-leg-item">
+                <span class="rot-dot rot-dot-dma"></span>
+                <span id="rot-leg-dma-lbl"><strong>Clear FB &amp; VRAM DMA</strong></span>
+                <span class="mono rot-leg-val" id="rot-leg-dma">35 ms</span>
+              </div>
+            </div>
+
+            <p class="rot-verdict" id="rot-verdict">
+              Rotation &amp; projection consume just ~8 ms—rasterizing overlapping Bayer discs takes 13&times; longer.
+            </p>
+          </div>
+
+          <div class="rot-insights-grid">
+            <article class="rot-insight-card">
+              <div class="rot-card-head">
+                <span class="rot-card-num">01</span>
+                <h4>Matrix 1&times;/frame + <code>R01 = 0</code></h4>
+              </div>
+              <p>
+                The SNES looks up <code>sin</code>/<code>cos</code> and builds the 3&times;3 Q1.15 camera matrix
+                <strong>once per frame</strong>, not per point. With no camera roll, <code>R01 = 0</code>—so each
+                splat needs just <strong>8</strong> 4-cycle hardware <code>FMULT</code>s to rotate
+                (<code>3</code> for <code>vz</code>, <code>2</code> for <code>vx</code>, <code>3</code> for <code>vy</code>)
+                plus <strong>3</strong> more to project using a 256-entry <code>1/z</code> table. Zero division, zero
+                floats, and early Z/X/Y culling drops off-screen splats mid-loop.
+              </p>
+              <div class="rot-matrix-mini" aria-label="3 by 3 rotation matrix with R01 equal to zero skipped">
+                <div class="rot-mat-row">
+                  <span class="rot-mat-axis"><code>vx</code></span>
+                  <span class="rot-mat-cell">R00</span>
+                  <span class="rot-mat-cell is-zero" title="No camera roll: R01 = 0, skipped">0</span>
+                  <span class="rot-mat-cell">R02</span>
+                  <span class="rot-mat-cnt">2 FMULT</span>
+                </div>
+                <div class="rot-mat-row">
+                  <span class="rot-mat-axis"><code>vy</code></span>
+                  <span class="rot-mat-cell">R10</span>
+                  <span class="rot-mat-cell">R11</span>
+                  <span class="rot-mat-cell">R12</span>
+                  <span class="rot-mat-cnt">3 FMULT</span>
+                </div>
+                <div class="rot-mat-row">
+                  <span class="rot-mat-axis"><code>vz</code></span>
+                  <span class="rot-mat-cell">R20</span>
+                  <span class="rot-mat-cell">R21</span>
+                  <span class="rot-mat-cell">R22</span>
+                  <span class="rot-mat-cnt">3 FMULT</span>
+                </div>
+              </div>
+              <div class="rot-card-foot">
+                <span class="mono" id="rot-fmult-total">11,176 FMULTs / frame</span>
+                <button type="button" class="rot-asm-link" id="rot-jump-asm">Inspect FMULT assembly &rarr;</button>
+              </div>
+            </article>
+
+            <article class="rot-insight-card">
+              <div class="rot-card-head">
+                <span class="rot-card-num">02</span>
+                <h4>Isotropic spheres skip 3&times;3 covariance</h4>
+              </div>
+              <p>
+                Modern GPU 3DGS rotates a 3&times;3 ellipsoid covariance matrix and evaluates spherical harmonics for
+                every splat. Restricting splats to spherical (isotropic) Gaussians gives a huge shortcut:
+                <strong>a rotated sphere is still a sphere</strong>. Projecting its screen radius is literally one
+                multiply—<code>FMULT(radius, 1/z)</code>.
+              </p>
+              <div class="rot-cov-compare" aria-label="GPU ellipsoid covariance versus SNES isotropic sphere">
+                <div class="rot-cov-row">
+                  <span class="rot-cov-lbl">GPU Ellipsoid</span>
+                  <span class="rot-cov-ops">Rotate 3&times;3 &Sigma; + eigen + SH</span>
+                </div>
+                <div class="rot-cov-row is-snes">
+                  <span class="rot-cov-lbl">SNES Sphere</span>
+                  <span class="rot-cov-ops"><code>1 &times; FMULT(r, 1/z)</code></span>
+                </div>
+              </div>
+              <div class="rot-card-foot">
+                <span class="mono" id="rot-cov-saved">1 radius FMULT / splat</span>
+                <span class="rot-foot-note">No per-splat matrix</span>
+              </div>
+            </article>
+
+            <article class="rot-insight-card">
+              <div class="rot-card-head">
+                <span class="rot-card-num">03</span>
+                <h4>Pixel fill dominates—not 3D math</h4>
+              </div>
+              <p id="rot-card3-copy">
+                Filling hundreds of overlapping Bayer-dithered discs pixel by pixel burns ~100&nbsp;ms of each frame,
+                dwarfing the ~10&nbsp;ms transform pass. Skip the disc loop with <code>X</code> (Point Cloud) and
+                framerate jumps to <strong>13–16&nbsp;FPS</strong>—while a stock 3.58&nbsp;MHz SNES without a
+                16&times;16 multiplier would burn <strong>200+&nbsp;ms</strong> rotating 1,500 points before drawing a
+                single pixel.
+              </p>
+              <div class="rot-speed-mini" aria-label="Framerate comparison across render modes">
+                <div class="rot-speed-row is-fast">
+                  <span>SuperFX Point Cloud (<code>X</code>)</span>
+                  <strong class="mono" id="rot-mini-pts">~13.3 FPS</strong>
+                </div>
+                <div class="rot-speed-row is-gaus">
+                  <span>SuperFX Gaussian Blend</span>
+                  <strong class="mono" id="rot-mini-gaus">6.8 FPS</strong>
+                </div>
+                <div class="rot-speed-row is-stock">
+                  <span>Stock 3.58 MHz SNES</span>
+                  <strong class="mono" id="rot-mini-stock">&lt; 0.5 FPS</strong>
+                </div>
+              </div>
+              <div class="rot-card-foot">
+                <span class="mono" id="rot-fill-ratio">Disc fill is ~8.3&times; rotation</span>
+                <button type="button" class="rot-asm-link" id="rot-try-pointcloud">Compare Point Cloud &rarr;</button>
+              </div>
+            </article>
+          </div>
+        </div>
+
         <!-- 2 & 3. Interactive Single-Splat Inspector + Back-to-Front Draw-Order Scrubber -->
         <div class="labs-grid">
           <!-- Single-Splat Inspector -->
