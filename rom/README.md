@@ -53,11 +53,11 @@ Every frame below matches `../ml/ref_render.py` with `0.000000` MAE (20,480 / 20
 
 | File | Contents | Splats | Checksum / Complement |
 | --- | --- | ---: | --- |
-| `out/snes_3dgs.sfc` | All 4 scenes (`SELECT` switches) | 4,808 | `0xDE49` / `0x21B6` |
-| `out/snes_vision_pro.sfc` | Vision Pro | 1,016 | `0x08DA` / `0xF725` |
-| `out/snes_iced_boba.sfc` | Iced Boba | 764 | `0x0587` / `0xFA78` |
-| `out/snes_mario.sfc` | Mario | 1,532 | `0x07B2` / `0xF84D` |
-| `out/snes_link.sfc` | Link | 1,496 | `0x60B1` / `0x9F4E` |
+| `out/snes_3dgs.sfc` | All 4 scenes (`SELECT` switches) | 4,808 | `0xEA02` / `0x15FD` |
+| `out/snes_vision_pro.sfc` | Vision Pro | 1,016 | `0x1493` / `0xEB6C` |
+| `out/snes_iced_boba.sfc` | Iced Boba | 764 | `0x1140` / `0xEEBF` |
+| `out/snes_mario.sfc` | Mario | 1,532 | `0x136B` / `0xEC94` |
+| `out/snes_link.sfc` | Link | 1,496 | `0x6C6A` / `0x9395` |
 
 ## Controls
 

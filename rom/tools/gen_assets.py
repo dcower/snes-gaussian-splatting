@@ -160,147 +160,670 @@ def generate_luts(out_path: str) -> None:
     print(f"Wrote {out_path} ({len(blob)} bytes)")
 
 
+def encode_4bpp_tile(pixel_rows: list[str]) -> bytes:
+    """Encode an 8x8 hex-char grid ('.'=0, '1'-'9','A'-'F'=1..15) into a 32-byte SNES 4bpp tile."""
+    assert len(pixel_rows) == 8, f"Expected 8 rows, got {len(pixel_rows)}"
+    bp01 = bytearray()
+    bp23 = bytearray()
+    for y in range(8):
+        row = pixel_rows[y]
+        assert len(row) == 8, f"Row {y} has len {len(row)} != 8: {row!r}"
+        p0 = p1 = p2 = p3 = 0
+        for x, ch in enumerate(row):
+            c = 0 if ch == "." else int(ch, 16)
+            bit = 0x80 >> x
+            if c & 1:
+                p0 |= bit
+            if c & 2:
+                p1 |= bit
+            if c & 4:
+                p2 |= bit
+            if c & 8:
+                p3 |= bit
+        bp01.append(p0)
+        bp01.append(p1)
+        bp23.append(p2)
+        bp23.append(p3)
+    return bytes(bp01) + bytes(bp23)
+
+
+def make_font_tile_on_panel(rows: list[int], fg: int, bg: int = 4, shadow: int = 5) -> bytes:
+    """Render an 8x8 glyph with crisp 1px bottom-right drop shadow on a solid panel color."""
+    grid = [[bg] * 8 for _ in range(8)]
+    # Drop shadow (+1x, +1y)
+    for y in range(7):
+        bits = rows[y]
+        for x in range(7):
+            if bits & (0x80 >> x):
+                grid[y + 1][x + 1] = shadow
+    # Foreground glyph
+    for y in range(8):
+        bits = rows[y]
+        for x in range(8):
+            if bits & (0x80 >> x):
+                grid[y][x] = fg
+    hex_rows = ["".join(f"{c:X}" if c else "." for c in r) for r in grid]
+    return encode_4bpp_tile(hex_rows)
+
+
+def make_pill_4tiles(
+    text: str,
+    fill: str,
+    hi: str,
+    lo: str,
+    fg: str = "1",
+    shadow: str = "5",
+    panel: str = "4",
+) -> list[bytes]:
+    """Render a sleek 32x8 (4-tile) rounded illuminated hardware pill badge with centered mini-text."""
+    # Mini 3x5 pixel font for ultra-crisp pill labels
+    MINI = {
+        " ": ["...", "...", "...", "...", "..."],
+        "0": ["111", "1.1", "1.1", "1.1", "111"],
+        "1": [".1.", "11.", ".1.", ".1.", "111"],
+        "2": ["111", "..1", "111", "1..", "111"],
+        "3": ["111", "..1", ".11", "..1", "111"],
+        "9": ["111", "1.1", "111", "..1", "111"],
+        "A": [".1.", "1.1", "111", "1.1", "1.1"],
+        "D": ["11.", "1.1", "1.1", "1.1", "11."],
+        "G": ["111", "1..", "1.1", "1.1", "111"],
+        "H": ["1.1", "1.1", "111", "1.1", "1.1"],
+        "L": ["1..", "1..", "1..", "1..", "111"],
+        "O": ["111", "1.1", "1.1", "1.1", "111"],
+        "P": ["111", "1.1", "111", "1..", "1.."],
+        "S": ["111", "1..", "111", "..1", "111"],
+        "T": ["111", ".1.", ".1.", ".1.", ".1."],
+        "U": ["1.1", "1.1", "1.1", "1.1", "111"],
+    }
+    w = 32
+    grid = [[panel] * w for _ in range(8)]
+    # Rounded pill body: x=1..30, y=0..6, drop shadow y=7
+    for x in range(2, w - 2):
+        grid[0][x] = hi
+        grid[6][x] = lo
+        grid[7][x] = shadow
+    for y in range(1, 6):
+        grid[y][1] = hi
+        grid[y][w - 2] = lo
+        for x in range(2, w - 2):
+            grid[y][x] = fill
+    # Specular corner dots & right shadow
+    grid[1][2] = hi
+    grid[5][w - 3] = lo
+    grid[6][w - 2] = shadow
+    grid[7][w - 3] = shadow
+
+    # Render centered text (each char 3px + 2px spacing, or 4px pitch)
+    s = text.strip()
+    pitch = 5 if len(s) <= 4 else 4
+    total_w = len(s) * pitch - (pitch - 3)
+    start_x = (w - total_w) // 2
+    for i, ch in enumerate(s):
+        glyph = MINI[ch]
+        gx = start_x + i * pitch
+        for ry in range(5):
+            for rx in range(3):
+                if glyph[ry][rx] == "1":
+                    if ry + 2 < 7 and gx + rx + 1 < w - 1:
+                        grid[ry + 2][gx + rx + 1] = shadow
+        for ry in range(5):
+            for rx in range(3):
+                if glyph[ry][rx] == "1":
+                    grid[ry + 1][gx + rx] = fg
+
+    tiles = []
+    for t in range(4):
+        rows = ["".join(grid[y][t * 8 : (t + 1) * 8]) for y in range(8)]
+        tiles.append(encode_4bpp_tile(rows))
+    return tiles
+
+
 def generate_hud_font(out_path: str) -> None:
-    """Generate 128 SNES 4bpp tiles (32 bytes/tile = 4096 bytes):
-    - Tiles 0..63: ASCII 32..95 in color 1 (white) with color 3 subtle shadow? Actually clean color 1!
-    - Tiles 64..127: ASCII 32..95 in color 2 (gold accent) + border tiles!
+    """Generate 256 SNES 4bpp tiles (8,192 bytes) for the 1993 Argonaut/Nintendo SuperFX HUD:
+      - Tile    0     : Transparent blank (viewport & outer navy margin)
+      - Tiles   1..63 : ASCII 33..95 in Pure White (1) + drop-shadow (5) on Dark Panel (4)
+      - Tile   64     : Solid Dark Slate Panel fill (4)
+      - Tiles  65..127: ASCII 33..95 in SuperFX Gold (2) + drop-shadow (5) on Dark Panel (4)
+      - Tile  128     : Solid Dark Slate Panel fill (4)
+      - Tiles 129..191: ASCII 33..95 in Ice-Silver (15) + drop-shadow (5) on Dark Panel (4)
+      - Tiles 192..255: Beveled CRT frame, side hardware trim, panel bevels, colored SNES buttons,
+                        SuperFX emblem, live LEDs, and illuminated mode pills.
     """
     out = bytearray()
-    for color_idx in (1, 2):
-        for code in range(32, 96):
-            ch = chr(code)
-            rows = FONT_8X8.get(ch, [0] * 8)
-            # SNES 4bpp tile: 16 bytes for planes 0,1 interleaved, then 16 bytes for planes 2,3
-            bp01 = bytearray()
-            bp23 = bytearray(16)
-            for y in range(8):
-                bits = rows[y]
-                p0 = bits if (color_idx & 1) else 0
-                p1 = bits if (color_idx & 2) else 0
-                bp01.append(p0)
-                bp01.append(p1)
-            out.extend(bp01)
-            out.extend(bp23)
-    # Add 8 Argonaut/Nintendo 1993 CES tech-demo frame tiles (tiles 128..135)
-    # Using palette colors: 1=white, 2=gold, 3=gray
-    # 128: horiz top rail (gray line + subtle inner highlight)
-    # 129: horiz bottom rail
-    # 130: vert left rail
-    # 131: vert right rail
-    # 132: top-left corner bracket (gold L-bracket + gray rail)
-    # 133: top-right corner bracket
-    # 134: bottom-left corner bracket
-    # 135: bottom-right corner bracket
-    def make_4bpp_tile(pixel_rows: list[str]) -> bytes:
-        # Each string has 8 chars in '.','1','2','3'
-        bp01 = bytearray()
-        for y in range(8):
-            p0 = 0
-            p1 = 0
-            for x in range(8):
-                ch = pixel_rows[y][x]
-                c = 0 if ch == '.' else int(ch)
-                if c & 1:
-                    p0 |= (0x80 >> x)
-                if c & 2:
-                    p1 |= (0x80 >> x)
-            bp01.append(p0)
-            bp01.append(p1)
-        return bytes(bp01) + bytes(16)
 
-    frame_tiles = [
-        # 128: top rail
+    # Bank 0 (Tiles 0..63): White on Panel (Tile 0 stays strictly transparent!)
+    out.extend(bytes(32))  # Tile 0: transparent
+    for code in range(33, 96):
+        out.extend(make_font_tile_on_panel(FONT_8X8.get(chr(code), [0] * 8), fg=1))
+
+    # Bank 1 (Tiles 64..127): Gold on Panel (Tile 64 = solid panel fill 4)
+    out.extend(encode_4bpp_tile(["44444444"] * 8))
+    for code in range(33, 96):
+        out.extend(make_font_tile_on_panel(FONT_8X8.get(chr(code), [0] * 8), fg=2))
+
+    # Bank 2 (Tiles 128..191): Ice-Silver (15) on Panel (Tile 128 = solid panel fill 4)
+    out.extend(encode_4bpp_tile(["44444444"] * 8))
+    for code in range(33, 96):
+        out.extend(make_font_tile_on_panel(FONT_8X8.get(chr(code), [0] * 8), fg=15))
+
+    assert len(out) == 192 * 32
+
+    # ---- Tiles 192..210: CRT Viewport Bevel & Side Trim (SAFE COLORS 0, 1, 2, 3 ONLY!) ----
+    safe_chrome = [
+        # 192 ($C0): CRT Top Bevel Rail (outer specular 1, steel body 3, inner dark lip)
         [
             "........",
             "........",
+            "11111111",
+            "33333333",
+            "33333333",
+            "3.3.3.3.",
             "........",
+            "33333333",
+        ],
+        # 193 ($C1): CRT Bottom Bevel Rail (inner catch-light 1, steel body 3, outer shadow)
+        [
+            "11111111",
             "........",
+            "3.3.3.3.",
+            "33333333",
+            "33333333",
             "33333333",
             "........",
             "........",
-            "........",
         ],
-        # 129: bottom rail
+        # 194 ($C2): CRT Left Bevel Rail
+        [
+            "..1333.3",
+            "..133..3",
+            "..1333.3",
+            "..133..3",
+            "..1333.3",
+            "..133..3",
+            "..1333.3",
+            "..133..3",
+        ],
+        # 195 ($C3): CRT Right Bevel Rail
+        [
+            "1.3333..",
+            "1..333..",
+            "1.3333..",
+            "1..333..",
+            "1.3333..",
+            "1..333..",
+            "1.3333..",
+            "1..333..",
+        ],
+        # 196 ($C4): CRT Top-Left Riveted Gold/Steel Corner Bracket
         [
             "........",
+            ".2222222",
+            ".2111111",
+            ".2131333",
+            ".2133333",
+            ".21333.3",
+            ".2133...",
+            ".2133..3",
+        ],
+        # 197 ($C5): CRT Top-Right Riveted Gold/Steel Corner Bracket
+        [
             "........",
+            "2222222.",
+            "1111112.",
+            "3331332.",
+            "3333332.",
+            "3.33332.",
+            "...3332.",
+            "3..3332.",
+        ],
+        # 198 ($C6): CRT Bottom-Left Riveted Gold/Steel Corner Bracket
+        [
+            ".2133..1",
+            ".2133...",
+            ".21333.3",
+            ".2133333",
+            ".2131333",
+            ".2333333",
+            ".2222222",
+            "........",
+        ],
+        # 199 ($C7): CRT Bottom-Right Riveted Gold/Steel Corner Bracket
+        [
+            "1..3332.",
+            "...3332.",
+            "3.33332.",
+            "3333332.",
+            "3331332.",
+            "3333332.",
+            "2222222.",
+            "........",
+        ],
+        # 200 ($C8): CRT Top Center Hardware Notch Left
+        [
+            "........",
+            "......22",
+            "11111112",
+            "33333322",
+            "33333333",
+            "3.3.3.3.",
             "........",
             "33333333",
-            "........",
-            "........",
-            "........",
-            "........",
         ],
-        # 130: left rail
-        [
-            "....3...",
-            "....3...",
-            "....3...",
-            "....3...",
-            "....3...",
-            "....3...",
-            "....3...",
-            "....3...",
-        ],
-        # 131: right rail
-        [
-            "...3....",
-            "...3....",
-            "...3....",
-            "...3....",
-            "...3....",
-            "...3....",
-            "...3....",
-            "...3....",
-        ],
-        # 132: top-left bracket (gold corner + gray rails)
+        # 201 ($C9): CRT Top Center Hardware Notch Right
         [
             "........",
+            "22......",
+            "21111111",
+            "22333333",
+            "33333333",
+            "3.3.3.3.",
             "........",
-            "..222222",
-            "..222222",
-            "..223333",
-            "..223...",
-            "..223...",
-            "..223...",
+            "33333333",
         ],
-        # 133: top-right bracket
+        # 202 ($CA): CRT Bottom Center Hardware Notch Left
+        [
+            "11111111",
+            "........",
+            "3.3.3.3.",
+            "33333333",
+            "33333322",
+            "33333322",
+            "......22",
+            "........",
+        ],
+        # 203 ($CB): CRT Bottom Center Hardware Notch Right
+        [
+            "11111111",
+            "........",
+            "3.3.3.3.",
+            "33333333",
+            "22333333",
+            "22333333",
+            "22......",
+            "........",
+        ],
+        # 204 ($CC): Side Hardware Trim Top Cap
         [
             "........",
             "........",
-            "222222..",
-            "222222..",
-            "333322..",
-            "...322..",
-            "...322..",
-            "...322..",
+            "..133...",
+            "..3.3...",
+            "...3....",
+            "...3....",
+            "...3....",
+            "...3....",
         ],
-        # 134: bottom-left bracket
+        # 205 ($CD): Side Hardware Trim Vertical Rib
         [
-            "..223...",
-            "..223...",
-            "..223...",
-            "..223333",
-            "..222222",
-            "..222222",
+            "...3....",
+            "...3....",
+            "...3....",
+            "..33....",
+            "...3....",
+            "...3....",
+            "...3....",
+            "...3....",
+        ],
+        # 206 ($CE): Side Hardware Trim Gold Center Accent
+        [
+            "...3....",
+            "...3....",
+            "..222...",
+            "..212...",
+            "..222...",
+            "...3....",
+            "...3....",
+            "...3....",
+        ],
+        # 207 ($CF): Side Hardware Trim Bottom Cap
+        [
+            "...3....",
+            "...3....",
+            "...3....",
+            "...3....",
+            "..3.3...",
+            "..333...",
             "........",
             "........",
         ],
-        # 135: bottom-right bracket
+        # 208 ($D0): Vertical Meter Segment — Dim/Unfilled
         [
-            "...322..",
-            "...322..",
-            "...322..",
-            "333322..",
-            "222222..",
-            "222222..",
-            "........",
-            "........",
+            "...3....",
+            "..3.3...",
+            "..3.3...",
+            "..3.3...",
+            "..3.3...",
+            "..3.3...",
+            "...3....",
+            "...3....",
+        ],
+        # 209 ($D1): Vertical Meter Segment — Active Gold LED
+        [
+            "...3....",
+            "..212...",
+            "..222...",
+            "..222...",
+            "..222...",
+            "..222...",
+            "...3....",
+            "...3....",
+        ],
+        # 210 ($D2): Vertical Meter Segment — Active White Pulse
+        [
+            "...3....",
+            "..111...",
+            "..111...",
+            "..111...",
+            "..111...",
+            "..111...",
+            "...3....",
+            "...3....",
         ],
     ]
-    for ft in frame_tiles:
-        out.extend(make_4bpp_tile(ft))
+    for tile in safe_chrome:
+        out.extend(encode_4bpp_tile(tile))
 
+    # ---- Tiles 211..234: Panel Chrome, Colored SNES Buttons, Emblem, LEDs (Full 16 Colors!) ----
+    rich_chrome = [
+        # 211 ($D3): Panel Top Bevel Edge (bottom 2px of row: 7 highlight, 6 gunmetal)
+        [
+            "........",
+            "........",
+            "........",
+            "........",
+            "........",
+            "........",
+            "77777777",
+            "66666666",
+        ],
+        # 212 ($D4): Panel Top-Left Corner Cap (col 0)
+        [
+            "........",
+            "........",
+            "........",
+            "........",
+            "........",
+            "........",
+            "......77",
+            ".....766",
+        ],
+        # 213 ($D5): Panel Top-Right Corner Cap (col 31)
+        [
+            "........",
+            "........",
+            "........",
+            "........",
+            "........",
+            "........",
+            "77......",
+            "665.....",
+        ],
+        # 214 ($D6): Panel Left Edge Cap (col 0)
+        [
+            ".....764",
+            ".....764",
+            ".....764",
+            ".....764",
+            ".....764",
+            ".....764",
+            ".....764",
+            ".....764",
+        ],
+        # 215 ($D7): Panel Right Edge Cap (col 31)
+        [
+            "465.....",
+            "465.....",
+            "465.....",
+            "465.....",
+            "465.....",
+            "465.....",
+            "465.....",
+            "465.....",
+        ],
+        # 216 ($D8): Panel Bottom Bevel Edge (top 2px of row: 6 gunmetal, 5 shadow)
+        [
+            "66666666",
+            "55555555",
+            "........",
+            "........",
+            "........",
+            "........",
+            "........",
+            "........",
+        ],
+        # 217 ($D9): Panel Bottom-Left Corner Cap (col 0)
+        [
+            ".....666",
+            "......55",
+            "........",
+            "........",
+            "........",
+            "........",
+            "........",
+            "........",
+        ],
+        # 218 ($DA): Panel Bottom-Right Corner Cap (col 31)
+        [
+            "665.....",
+            "55......",
+            "........",
+            "........",
+            "........",
+            "........",
+            "........",
+            "........",
+        ],
+        # 219 ($DB): Panel Vertical Engraved Divider
+        [
+            "44456444",
+            "44456444",
+            "44456444",
+            "44456444",
+            "44456444",
+            "44456444",
+            "44456444",
+            "44444444",
+        ],
+        # 220 ($DC): Panel Gold Diamond Separator
+        [
+            "44444444",
+            "44444444",
+            "44424444",
+            "4421E444",
+            "444E5444",
+            "44445444",
+            "44444444",
+            "44444444",
+        ],
+        # 221 ($DD): [D-PAD] Cross Icon (high-contrast silver/gunmetal + white specular!)
+        [
+            "441FF444",
+            "44F76544",
+            "1FF76FF4",
+            "F7656775",
+            "66677665",
+            "45566555",
+            "44466544",
+            "44455544",
+        ],
+        # 222 ($DE): [A] Emerald Green SNES Button (8=emerald, 9=deep emerald, 1=white A)
+        [
+            "44888844",
+            "48811884",
+            "88188188",
+            "88111188",
+            "88188188",
+            "49199195",
+            "44999954",
+            "44455544",
+        ],
+        # 223 ($DF): [B] Coral-Red SNES Button (C=coral, E=copper shadow, 1=white B)
+        [
+            "44CCCC44",
+            "4C111CC4",
+            "CC1CC1CC",
+            "CC111CCC",
+            "CC1CC1CC",
+            "4E111EE5",
+            "44EEEE54",
+            "44455544",
+        ],
+        # 224 ($E0): [X] Sky-Blue SNES Button (A=sky-blue, B=cobalt shadow, 1=white X)
+        [
+            "44AAAA44",
+            "4A1AA1A4",
+            "AA1AA1AA",
+            "AAA11AAA",
+            "AA1AA1AA",
+            "4B1BB1B5",
+            "44BBBB54",
+            "44455544",
+        ],
+        # 225 ($E1): [L] SNES Lavender-Purple Shoulder Cap
+        [
+            "47777774",
+            "7D1DDDD7",
+            "DD1DDDDD",
+            "DD1DDDDD",
+            "DD1111DD",
+            "66666666",
+            "45555554",
+            "44444444",
+        ],
+        # 226 ($E2): [R] SNES Lavender-Purple Shoulder Cap
+        [
+            "47777774",
+            "7D111DD7",
+            "DD1DD1DD",
+            "DD111DDD",
+            "DD1DD1DD",
+            "66666666",
+            "45555554",
+            "44444444",
+        ],
+        # 227 ($E3): [SEL left half] 16x8 SNES Select Rubber Pill
+        [
+            "44777777",
+            "47DDDDDD",
+            "7D111D11",
+            "6D1DDD1D",
+            "6D111D11",
+            "6DDD1D1D",
+            "46111D11",
+            "44555555",
+        ],
+        # 228 ($E4): [SEL right half] 16x8 SNES Select Rubber Pill
+        [
+            "77777744",
+            "DDDDDD64",
+            "1D1DDD65",
+            "DD1DDD65",
+            "1D1DDD65",
+            "DD1DDD65",
+            "1D111665",
+            "55555544",
+        ],
+        # 229 ($E5): [ST left half] 16x8 SNES Start Rubber Pill
+        [
+            "44777777",
+            "47DDDDDD",
+            "7DDD111D",
+            "6DDD1DDD",
+            "6DDD111D",
+            "6DDDDD1D",
+            "46DD111D",
+            "44555555",
+        ],
+        # 230 ($E6): [ST right half] 16x8 SNES Start Rubber Pill
+        [
+            "77777744",
+            "DDDDDD64",
+            "111DDD65",
+            "D1DDDD65",
+            "D1DDDD65",
+            "D1DDDD65",
+            "D1DDD665",
+            "55555544",
+        ],
+        # 231 ($E7): SuperFX Prism/Chip Emblem (left half — cyan/gold/white!)
+        [
+            "447AAA74",
+            "471111AA",
+            "7A1AAAAB",
+            "7A111AAB",
+            "7A1AAABB",
+            "7B1AABBB",
+            "46BBBBBB",
+            "44555555",
+        ],
+        # 232 ($E8): SuperFX Prism/Chip Emblem (right half — cyan/gold/white!)
+        [
+            "72222744",
+            "22122124",
+            "22122125",
+            "E22112E5",
+            "EE1EE1E5",
+            "EE1EE1E5",
+            "EEEEEE65",
+            "55555544",
+        ],
+        # 233 ($E9): Live Status LED — Emerald Glow
+        [
+            "44444444",
+            "44688644",
+            "46818864",
+            "46888865",
+            "46988965",
+            "44699654",
+            "44455544",
+            "44444444",
+        ],
+        # 234 ($EA): Live Status LED — Sky-Blue Glow
+        [
+            "44444444",
+            "446AA644",
+            "46A1AA64",
+            "46AAAA65",
+            "46BAAB65",
+            "446BB654",
+            "44455544",
+            "44444444",
+        ],
+    ]
+    for tile in rich_chrome:
+        out.extend(encode_4bpp_tile(tile))
+
+    # ---- Tiles 235..246: 4-Tile Illuminated Hardware Pills ----
+    # 235..238 ($EB..$EE): GAUS (Emerald-lit hardware mode badge!)
+    for t in make_pill_4tiles("GAUS", fill="9", hi="8", lo="5", fg="1", shadow="5"):
+        out.extend(t)
+    # 239..242 ($EF..$F2): PTS (Sky-blue-lit hardware mode badge!)
+    for t in make_pill_4tiles("PTS", fill="B", hi="A", lo="5", fg="1", shadow="5"):
+        out.extend(t)
+    # 243..246 ($F3..$F6): 1993 (Recessed dark gunmetal hardware badge!)
+    for t in make_pill_4tiles("1993", fill="5", hi="7", lo="6", fg="F", shadow="5"):
+        out.extend(t)
+
+    # ---- Tiles 247..255: Spare / Extra Icons to pad exact 256 tiles (8,192 B) ----
+    extra_pad = [
+        # 247 ($F7): [Y] Mint/Gold Button
+        [
+            "44888844",
+            "48188184",
+            "88188188",
+            "88811888",
+            "88818888",
+            "49919995",
+            "44999954",
+            "44455544",
+        ],
+    ]
+    for tile in extra_pad:
+        out.extend(encode_4bpp_tile(tile))
+    while len(out) < 256 * 32:
+        out.extend(bytes(32))
+
+    assert len(out) == 256 * 32, f"Expected 8192 bytes, got {len(out)}"
     with open(out_path, "wb") as f:
         f.write(out)
     print(f"Wrote {out_path} ({len(out)} bytes, {len(out)//32} tiles)")

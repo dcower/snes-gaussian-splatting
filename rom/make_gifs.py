@@ -133,21 +133,42 @@ def scale_nearest(arr: np.ndarray, scale: int) -> np.ndarray:
     return np.repeat(np.repeat(arr, scale, axis=0), scale, axis=1)
 
 
-def encode_lossless_scene_gif(
-    frames: list[np.ndarray],
-    durations_ms: list[int],
-    out_path: Path,
-    scale: int = 2,
-) -> dict:
-    """Encode a single-scene SNES Mode 3 GIF with exact global <=256-color palette (0 color loss)."""
-    uniq = np.unique(np.concatenate([f.reshape(-1, 3) for f in frames], axis=0), axis=0)
-    if len(uniq) > 256:
-        raise ValueError(f"Expected <=256 SNES Mode 3 colors, got {len(uniq)}")
+def _frame_to_lossless_p(sf: np.ndarray, prev_sf: np.ndarray | None = None) -> Image.Image:
+    """Convert a single RGB frame with <=255 unique colors into an exact 0-loss Mode P image,
+    optionally marking unchanged pixels transparent (idx 255) for massive LZW delta compression."""
+    if prev_sf is not None:
+        diff_mask = (sf != prev_sf).any(axis=2)
+        changed_rgb = sf[diff_mask]
+        uniq = np.unique(changed_rgb, axis=0) if len(changed_rgb) else np.zeros((0, 3), dtype=np.uint8)
+        if len(uniq) <= 255:
+            pal = np.zeros((256, 3), dtype=np.uint8)
+            if len(uniq):
+                pal[: len(uniq)] = uniq
+            idx = np.full((sf.shape[0], sf.shape[1]), 255, dtype=np.uint8)
+            if len(uniq):
+                keys = (
+                    (uniq[:, 0].astype(np.uint32) << 16)
+                    | (uniq[:, 1].astype(np.uint32) << 8)
+                    | uniq[:, 2].astype(np.uint32)
+                )
+                order = np.argsort(keys)
+                skeys = keys[order]
+                ck = (
+                    (changed_rgb[:, 0].astype(np.uint32) << 16)
+                    | (changed_rgb[:, 1].astype(np.uint32) << 8)
+                    | changed_rgb[:, 2].astype(np.uint32)
+                )
+                idx[diff_mask] = order[np.searchsorted(skeys, ck)].astype(np.uint8)
+            im = Image.fromarray(idx, mode="P")
+            im.putpalette(pal.flatten().tolist())
+            im.info["transparency"] = 255
+            return im
 
+    uniq = np.unique(sf.reshape(-1, 3), axis=0)
+    if len(uniq) > 256:
+        raise ValueError(f"Single frame has {len(uniq)} > 256 unique RGB colors")
     pal = np.zeros((256, 3), dtype=np.uint8)
     pal[: len(uniq)] = uniq
-    flat_pal = pal.flatten().tolist()
-
     keys = (
         (uniq[:, 0].astype(np.uint32) << 16)
         | (uniq[:, 1].astype(np.uint32) << 8)
@@ -155,21 +176,60 @@ def encode_lossless_scene_gif(
     )
     order = np.argsort(keys)
     skeys = keys[order]
+    fk = (
+        (sf[:, :, 0].astype(np.uint32) << 16)
+        | (sf[:, :, 1].astype(np.uint32) << 8)
+        | sf[:, :, 2].astype(np.uint32)
+    )
+    idx = order[np.searchsorted(skeys, fk)].astype(np.uint8)
+    im = Image.fromarray(idx, mode="P")
+    im.putpalette(pal.flatten().tolist())
+    return im
 
+
+def encode_lossless_scene_gif(
+    frames: list[np.ndarray],
+    durations_ms: list[int],
+    out_path: Path,
+    scale: int = 2,
+) -> dict:
+    """Encode a single-scene SNES Mode 3 GIF losslessly (global palette if <=256 total, else exact delta local)."""
+    uniq = np.unique(np.concatenate([f.reshape(-1, 3) for f in frames], axis=0), axis=0)
     p_imgs: list[Image.Image] = []
     scaled_rgbs: list[np.ndarray] = []
-    for f in frames:
-        sf = scale_nearest(f, scale)
-        scaled_rgbs.append(sf)
-        fk = (
-            (sf[:, :, 0].astype(np.uint32) << 16)
-            | (sf[:, :, 1].astype(np.uint32) << 8)
-            | sf[:, :, 2].astype(np.uint32)
+
+    if len(uniq) <= 256:
+        pal = np.zeros((256, 3), dtype=np.uint8)
+        pal[: len(uniq)] = uniq
+        flat_pal = pal.flatten().tolist()
+
+        keys = (
+            (uniq[:, 0].astype(np.uint32) << 16)
+            | (uniq[:, 1].astype(np.uint32) << 8)
+            | uniq[:, 2].astype(np.uint32)
         )
-        idx = order[np.searchsorted(skeys, fk)].astype(np.uint8)
-        im = Image.fromarray(idx, mode="P")
-        im.putpalette(flat_pal)
-        p_imgs.append(im)
+        order = np.argsort(keys)
+        skeys = keys[order]
+
+        for f in frames:
+            sf = scale_nearest(f, scale)
+            scaled_rgbs.append(sf)
+            fk = (
+                (sf[:, :, 0].astype(np.uint32) << 16)
+                | (sf[:, :, 1].astype(np.uint32) << 8)
+                | sf[:, :, 2].astype(np.uint32)
+            )
+            idx = order[np.searchsorted(skeys, fk)].astype(np.uint8)
+            im = Image.fromarray(idx, mode="P")
+            im.putpalette(flat_pal)
+            p_imgs.append(im)
+    else:
+        prev_sf: np.ndarray | None = None
+        for f in frames:
+            sf = scale_nearest(f, scale)
+            scaled_rgbs.append(sf)
+            p_imgs.append(_frame_to_lossless_p(sf, prev_sf=prev_sf))
+            prev_sf = sf
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     p_imgs[0].save(
@@ -216,35 +276,43 @@ def encode_multiscene_showcase_gif(
 
     for seg_frames, seg_durs in segments:
         uniq = np.unique(np.concatenate([f.reshape(-1, 3) for f in seg_frames], axis=0), axis=0)
-        assert len(uniq) <= 256, f"Scene segment has {len(uniq)} > 256 colors"
-        pal = np.zeros((256, 3), dtype=np.uint8)
-        pal[: len(uniq)] = uniq
-        flat_pal = pal.flatten().tolist()
+        if len(uniq) <= 256:
+            pal = np.zeros((256, 3), dtype=np.uint8)
+            pal[: len(uniq)] = uniq
+            flat_pal = pal.flatten().tolist()
 
-        keys = (
-            (uniq[:, 0].astype(np.uint32) << 16)
-            | (uniq[:, 1].astype(np.uint32) << 8)
-            | uniq[:, 2].astype(np.uint32)
-        )
-        order = np.argsort(keys)
-        skeys = keys[order]
-
-        for f, d in zip(seg_frames, seg_durs):
-            sf = scale_nearest(f, scale)
-            all_scaled.append(sf)
-            all_durations.append(d)
-            fk = (
-                (sf[:, :, 0].astype(np.uint32) << 16)
-                | (sf[:, :, 1].astype(np.uint32) << 8)
-                | sf[:, :, 2].astype(np.uint32)
+            keys = (
+                (uniq[:, 0].astype(np.uint32) << 16)
+                | (uniq[:, 1].astype(np.uint32) << 8)
+                | uniq[:, 2].astype(np.uint32)
             )
-            idx = order[np.searchsorted(skeys, fk)].astype(np.uint8)
-            im = Image.fromarray(idx, mode="P")
-            im.putpalette(flat_pal)
-            p_imgs.append(im)
+            order = np.argsort(keys)
+            skeys = keys[order]
+
+            for f, d in zip(seg_frames, seg_durs):
+                sf = scale_nearest(f, scale)
+                all_scaled.append(sf)
+                all_durations.append(d)
+                fk = (
+                    (sf[:, :, 0].astype(np.uint32) << 16)
+                    | (sf[:, :, 1].astype(np.uint32) << 8)
+                    | sf[:, :, 2].astype(np.uint32)
+                )
+                idx = order[np.searchsorted(skeys, fk)].astype(np.uint8)
+                im = Image.fromarray(idx, mode="P")
+                im.putpalette(flat_pal)
+                p_imgs.append(im)
+        else:
+            prev_sf: np.ndarray | None = None
+            for f, d in zip(seg_frames, seg_durs):
+                sf = scale_nearest(f, scale)
+                all_scaled.append(sf)
+                all_durations.append(d)
+                p_imgs.append(_frame_to_lossless_p(sf, prev_sf=prev_sf))
+                prev_sf = sf
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    # Use disposal=2 (restore background) so local-palette scene transitions never bleed pixels
+    # Use disposal=1 so intra-scene delta transparency works; segment frame 0 overwrites all pixels!
     p_imgs[0].save(
         out_path,
         save_all=True,
@@ -252,7 +320,7 @@ def encode_multiscene_showcase_gif(
         duration=all_durations,
         loop=0,
         optimize=True,
-        disposal=2,
+        disposal=1,
     )
 
     max_diff = verify_gif_roundtrip(out_path, all_scaled)
