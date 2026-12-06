@@ -20,6 +20,78 @@
       "test_views": 16,
       "runs": [
         {
+          "num_splats": 1024,
+          "kind": "anisotropic_3dgs",
+          "train_sec": 74.13,
+          "fp32_test": {
+            "psnr_db": 27.108,
+            "ssim": 0.9544,
+            "mae": 0.01039
+          }
+        },
+        {
+          "num_splats_target": 256,
+          "num_splats_exported": 256,
+          "bytes_in_rom": 3584,
+          "kind": "isotropic_3dgs",
+          "snes_calibration": {
+            "radius_add_px": 0.5,
+            "opacity_gamma": 0.5
+          },
+          "train_sec": 28.69,
+          "fp32_test": {
+            "psnr_db": 22.626,
+            "ssim": 0.8896,
+            "mae": 0.01954
+          },
+          "ptq_snes_fixed_point_test": {
+            "psnr_db": 18.298,
+            "ssim": 0.7837,
+            "mae": 0.04158
+          },
+          "qat_alpha_test": {
+            "psnr_db": 22.919,
+            "ssim": 0.8936,
+            "mae": 0.01882
+          },
+          "qat_snes_fixed_point_test": {
+            "psnr_db": 18.913,
+            "ssim": 0.7863,
+            "mae": 0.03816
+          }
+        },
+        {
+          "num_splats_target": 512,
+          "num_splats_exported": 512,
+          "bytes_in_rom": 6656,
+          "kind": "isotropic_3dgs",
+          "snes_calibration": {
+            "radius_add_px": 0.5,
+            "opacity_gamma": 0.25
+          },
+          "train_sec": 50.42,
+          "fp32_test": {
+            "psnr_db": 23.683,
+            "ssim": 0.9103,
+            "mae": 0.0166
+          },
+          "ptq_snes_fixed_point_test": {
+            "psnr_db": 18.789,
+            "ssim": 0.7951,
+            "mae": 0.03779
+          },
+          "qat_alpha_test": {
+            "psnr_db": 23.99,
+            "ssim": 0.916,
+            "mae": 0.01565
+          },
+          "qat_snes_fixed_point_test": {
+            "psnr_db": 19.741,
+            "ssim": 0.808,
+            "mae": 0.03316
+          }
+        },
+        {
           "num_splats_target": 768,
           "num_splats_exported": 766,
           "bytes_in_rom": 9704,
@@ -49,6 +121,68 @@
             "ssim": 0.8225,
             "mae": 0.03034
           }
+        },
+        {
+          "num_splats_target": 1024,
+          "num_splats_exported": 1022,
+          "bytes_in_rom": 12776,
+          "kind": "isotropic_3dgs",
+          "snes_calibration": {
+            "radius_add_px": 0.5,
+            "opacity_gamma": 0.25
+          },
+          "train_sec": 91.7,
+          "fp32_test": {
+            "psnr_db": 24.905,
+            "ssim": 0.9322,
+            "mae": 0.01364
+          },
+          "ptq_snes_fixed_point_test": {
+            "psnr_db": 19.56,
+            "ssim": 0.81,
+            "mae": 0.03356
+          },
+          "qat_alpha_test": {
+            "psnr_db": 25.027,
+            "ssim": 0.935,
+            "mae": 0.01286
+          },
+          "qat_snes_fixed_point_test": {
+            "psnr_db": 20.826,
+            "ssim": 0.8284,
+            "mae": 0.02881
+          }
+        },
+        {
+          "num_splats_target": 2048,
+          "num_splats_exported": 2045,
+          "bytes_in_rom": 25052,
+          "kind": "isotropic_3dgs",
+          "snes_calibration": {
+            "radius_add_px": 0.5,
+            "opacity_gamma": 0.25
+          },
+          "train_sec": 176.81,
+          "fp32_test": {
+            "psnr_db": 26.136,
+            "ssim": 0.9475,
+            "mae": 0.01139
+          },
+          "ptq_snes_fixed_point_test": {
+            "psnr_db": 20.046,
+            "ssim": 0.8208,
+            "mae": 0.03056
+          },
+          "qat_alpha_test": {
+            "psnr_db": 26.085,
+            "ssim": 0.9485,
+            "mae": 0.01074
+          },
+          "qat_snes_fixed_point_test": {
+            "psnr_db": 21.481,
+            "ssim": 0.8458,
+            "mae": 0.02569
+          }
         }
       ]
     },
@@ -57,6 +191,78 @@
       "train_views": 48,
       "test_views": 16,
       "runs": [
+        {
+          "num_splats": 1024,
+          "kind": "anisotropic_3dgs",
+          "train_sec": 84.14,
+          "fp32_test": {
+            "psnr_db": 28.417,
+            "ssim": 0.9666,
+            "mae": 0.00791
+          }
+        },
+        {
+          "num_splats_target": 256,
+          "num_splats_exported": 255,
+          "bytes_in_rom": 3572,
+          "kind": "isotropic_3dgs",
+          "snes_calibration": {
+            "radius_add_px": 0.5,
+            "opacity_gamma": 0.5
+          },
+          "train_sec": 25.8,
+          "fp32_test": {
+            "psnr_db": 24.383,
+            "ssim": 0.9192,
+            "mae": 0.01414
+          },
+          "ptq_snes_fixed_point_test": {
+            "psnr_db": 19.791,
+            "ssim": 0.8319,
+            "mae": 0.03239
+          },
+          "qat_alpha_test": {
+            "psnr_db": 24.654,
+            "ssim": 0.9225,
+            "mae": 0.01372
+          },
+          "qat_snes_fixed_point_test": {
+            "psnr_db": 20.757,
+            "ssim": 0.8283,
+            "mae": 0.02937
+          }
+        },
+        {
+          "num_splats_target": 512,
+          "num_splats_exported": 512,
+          "bytes_in_rom": 6656,
+          "kind": "isotropic_3dgs",
+          "snes_calibration": {
+            "radius_add_px": 0.5,
+            "opacity_gamma": 0.25
+          },
+          "train_sec": 42.27,
+          "fp32_test": {
+            "psnr_db": 25.78,
+            "ssim": 0.9408,
+            "mae": 0.01151
+          },
+          "ptq_snes_fixed_point_test": {
+            "psnr_db": 20.604,
+            "ssim": 0.8444,
+            "mae": 0.02929
+          },
+          "qat_alpha_test": {
+            "psnr_db": 25.902,
+            "ssim": 0.9433,
+            "mae": 0.01088
+          },
+          "qat_snes_fixed_point_test": {
+            "psnr_db": 21.626,
+            "ssim": 0.8491,
+            "mae": 0.02635
+          }
+        },
         {
           "num_splats_target": 768,
           "num_splats_exported": 764,
@@ -86,6 +292,68 @@
             "psnr_db": 21.949,
             "ssim": 0.8552,
             "mae": 0.0256
+          }
+        },
+        {
+          "num_splats_target": 1024,
+          "num_splats_exported": 1022,
+          "bytes_in_rom": 12776,
+          "kind": "isotropic_3dgs",
+          "snes_calibration": {
+            "radius_add_px": 0.5,
+            "opacity_gamma": 0.25
+          },
+          "train_sec": 76.9,
+          "fp32_test": {
+            "psnr_db": 26.709,
+            "ssim": 0.9531,
+            "mae": 0.00982
+          },
+          "ptq_snes_fixed_point_test": {
+            "psnr_db": 21.085,
+            "ssim": 0.8516,
+            "mae": 0.02715
+          },
+          "qat_alpha_test": {
+            "psnr_db": 26.705,
+            "ssim": 0.9532,
+            "mae": 0.00947
+          },
+          "qat_snes_fixed_point_test": {
+            "psnr_db": 22.28,
+            "ssim": 0.8621,
+            "mae": 0.02434
+          }
+        },
+        {
+          "num_splats_target": 2048,
+          "num_splats_exported": 2041,
+          "bytes_in_rom": 25004,
+          "kind": "isotropic_3dgs",
+          "snes_calibration": {
+            "radius_add_px": 0.5,
+            "opacity_gamma": 0.8
+          },
+          "train_sec": 148.34,
+          "fp32_test": {
+            "psnr_db": 27.531,
+            "ssim": 0.9616,
+            "mae": 0.00864
+          },
+          "ptq_snes_fixed_point_test": {
+            "psnr_db": 21.402,
+            "ssim": 0.8588,
+            "mae": 0.02564
+          },
+          "qat_alpha_test": {
+            "psnr_db": 27.374,
+            "ssim": 0.9599,
+            "mae": 0.0085
+          },
+          "qat_snes_fixed_point_test": {
+            "psnr_db": 22.717,
+            "ssim": 0.8715,
+            "mae": 0.02264
           }
         }
       ]
