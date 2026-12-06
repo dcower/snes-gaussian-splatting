@@ -2198,6 +2198,7 @@ code,
   }
 
   .pipeline-grid,
+  .sfx-vs-grid,
   .gif-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2267,5 +2268,78 @@ code,
 
   .rom-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+
+/* ---- Why SuperFX Is Needed Comparison ---- */
+.sfx-vs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.sfx-vs-card {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+}
+
+.sfx-vs-card.sfx-vs-highlight {
+  border-color: var(--gold-line);
+  background: linear-gradient(180deg, rgba(242, 193, 78, 0.055), var(--bg-elev) 75%);
+}
+
+.sfx-vs-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.sfx-vs-tag {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.sfx-vs-tag.gold {
+  color: var(--gold);
+}
+
+.sfx-vs-clock {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-dim);
+}
+
+.sfx-vs-card p {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.sfx-vs-card strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sfx-vs-card code {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text);
+}
+
+@media (max-width: 640px) {
+  .sfx-vs-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -186,11 +186,39 @@
           <div class="section-kicker">How It Works</div>
           <h2>How is this even possible?</h2>
           <p class="section-desc">
-            Standard 3D Gaussian Splatting expects a modern GPU, 32-bit floats, and smooth alpha blending.
-            Running it on the 21.47&nbsp;MHz SuperFX (<code>GSU-2</code>) cartridge chip means turning
-            floating-point translucency into 16-bit integer multiplies, 256 depth buckets, and opaque
-            <code>PLOT</code> pixels. Every canvas below runs live on the same <code>splats.bin</code>.
+            A stock 1990 SNES can't come close to real-time 3D splatting—the magic is the
+            21.47&nbsp;MHz SuperFX (<code>GSU-2</code>) RISC coprocessor built into the cartridge
+            (the same family that powered <em>Star Fox</em> and <em>Yoshi's Island</em>). Combine that
+            silicon with fixed-point math, 256 depth buckets, and Bayer-dithered opaque
+            <code>PLOT</code> writes, and 1,500 volumetric splats run live on a 1993 console.
           </p>
+        </div>
+
+        <!-- Why SuperFX (GSU-2) Is Required -->
+        <div class="sfx-vs-grid" aria-label="Stock SNES CPU versus SuperFX GSU-2 cartridge chip">
+          <div class="sfx-vs-card">
+            <div class="sfx-vs-head">
+              <span class="sfx-vs-tag">Stock 1990 SNES</span>
+              <span class="sfx-vs-clock">5A22 &middot; 3.58 MHz</span>
+            </div>
+            <p>
+              No signed 16-bit multiply, narrow 8-bit bus, and SNES Mode&nbsp;3 splits every pixel
+              across <strong>8 planar bitplanes</strong>—meaning software pixel plotting takes dozens
+              of bit-shifts per pixel. 1,000+ splats would crawl below <strong>0.5&nbsp;FPS</strong>.
+            </p>
+          </div>
+          <div class="sfx-vs-card sfx-vs-highlight">
+            <div class="sfx-vs-head">
+              <span class="sfx-vs-tag gold">1993 SuperFX Cartridge Chip</span>
+              <span class="sfx-vs-clock">GSU-2 &middot; 21.47 MHz</span>
+            </div>
+            <p>
+              <strong>6&times; the clock</strong> plus three hardware superpowers: 16&times;16
+              fixed-point <code>FMULT</code> for 3D rotation, a hardware <code>PLOT</code> unit that
+              packs pixels into 8bpp bitplanes automatically, and a <strong>512-byte I-cache</strong>
+              holding all three hot loops (<code>207 / 328 / 454&nbsp;B</code>) for <strong>6.8–8.0&nbsp;FPS</strong>.
+            </p>
+          </div>
         </div>
 
         <!-- 1. 4-Stage Live Visual Pipeline Strip -->
