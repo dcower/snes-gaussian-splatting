@@ -517,16 +517,18 @@ code,
 
 .pad-body {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) 112px;
+  grid-template-columns: 108px minmax(0, 1fr) 108px;
   align-items: center;
   gap: 8px;
 }
 
-/* D-Pad: 40px arms for reliable touch & click targets */
+/* D-Pad: symmetric 36px cross (108×108px) */
 .dpad {
   display: grid;
-  grid-template-columns: 40px 32px 40px;
-  grid-template-rows: 40px 32px 40px;
+  grid-template-columns: 36px 36px 36px;
+  grid-template-rows: 36px 36px 36px;
+  width: 108px;
+  height: 108px;
   justify-content: center;
   align-content: center;
   justify-self: center;
@@ -559,8 +561,8 @@ code,
 .dpad-up {
   grid-column: 2;
   grid-row: 1;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   justify-self: center;
   border-radius: 6px 6px 0 0;
   border-bottom: 0;
@@ -569,8 +571,8 @@ code,
 .dpad-left {
   grid-column: 1;
   grid-row: 2;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   align-self: center;
   border-radius: 6px 0 0 6px;
   border-right: 0;
@@ -597,8 +599,8 @@ code,
 .dpad-right {
   grid-column: 3;
   grid-row: 2;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   align-self: center;
   border-radius: 0 6px 6px 0;
   border-left: 0;
@@ -607,8 +609,8 @@ code,
 .dpad-down {
   grid-column: 2;
   grid-row: 3;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   justify-self: center;
   border-radius: 0 0 6px 6px;
   border-top: 0;
@@ -672,19 +674,23 @@ code,
   color: var(--gold);
 }
 
-/* Face Buttons Diamond (40×40px targets, zero overlap) */
+/* Face Buttons Diamond (exact symmetric 108×108px layout, zero grid-overflow shift) */
 .face-diamond {
-  display: grid;
-  grid-template-columns: 40px 26px 40px;
-  grid-template-rows: 40px 26px 40px;
-  justify-content: center;
-  align-content: center;
+  position: relative;
+  width: 108px;
+  height: 108px;
   justify-self: center;
+  flex-shrink: 0;
 }
 
 .face-btn {
-  width: 40px;
-  height: 40px;
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  margin: 0;
+  line-height: 1;
+  box-sizing: border-box;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.2);
   font-family: var(--font-mono);
@@ -693,7 +699,6 @@ code,
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: auto;
   touch-action: manipulation;
   transition: transform 70ms ease, box-shadow 120ms ease, filter 120ms ease;
 }
@@ -708,8 +713,8 @@ code,
 }
 
 .face-x {
-  grid-column: 2;
-  grid-row: 1;
+  top: 0;
+  left: 35px;
   background: #8f84f4;
   color: #0b0d11;
 }
@@ -720,8 +725,8 @@ code,
 }
 
 .face-y {
-  grid-column: 1;
-  grid-row: 2;
+  left: 0;
+  top: 35px;
   background: #8f84f4;
   color: #0b0d11;
 }
@@ -732,8 +737,8 @@ code,
 }
 
 .face-a {
-  grid-column: 3;
-  grid-row: 2;
+  right: 0;
+  top: 35px;
   background: #5b4ec9;
   color: #eef1f6;
   opacity: 0.3;
@@ -741,8 +746,8 @@ code,
 }
 
 .face-b {
-  grid-column: 2;
-  grid-row: 3;
+  bottom: 0;
+  left: 35px;
   background: #5b4ec9;
   color: #eef1f6;
 }
@@ -2495,17 +2500,48 @@ code,
   }
 
   .pad-body {
-    grid-template-columns: 112px minmax(0, 1fr) 106px;
+    grid-template-columns: 96px minmax(0, 1fr) 96px;
     gap: 4px;
   }
+
+  .dpad {
+    width: 96px;
+    height: 96px;
+    grid-template-columns: 32px 32px 32px;
+    grid-template-rows: 32px 32px 32px;
+  }
+
+  .dpad-up,
+  .dpad-down,
+  .dpad-left,
+  .dpad-right {
+    width: 32px;
+    height: 32px;
+  }
+
+  .face-diamond {
+    width: 96px;
+    height: 96px;
+  }
+
+  .face-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 0.74rem;
+  }
+
+  .face-x { top: 0; left: 31px; }
+  .face-y { left: 0; top: 31px; }
+  .face-a { right: 0; top: 31px; }
+  .face-b { bottom: 0; left: 31px; }
 
   .pad-mid-btns {
     gap: 2px;
   }
 
   .pill-ctrl {
-    min-width: 44px;
-    min-height: 42px;
+    min-width: 40px;
+    min-height: 40px;
   }
 
   .pill-bar {
