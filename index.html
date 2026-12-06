@@ -183,13 +183,61 @@
     <section class="section" id="architecture">
       <div class="container">
         <div class="section-head">
-          <div class="section-kicker">Hardware</div>
-          <h2>How it fits on a 1993 cartridge</h2>
+          <div class="section-kicker">How It Works</div>
+          <h2>How is this even possible?</h2>
           <p class="section-desc">
-            The SuperFX coprocessor has no floating-point unit and only 512 bytes of instruction cache.
-            The renderer splits into three cache-sized loops of 16-bit integer math while the SNES CPU reads
-            the controller and DMAs finished frames to video RAM.
+            3D Gaussian Splatting usually assumes a modern GPU, 32-bit floats, and gigabytes of VRAM.
+            Getting it to run on a 1993 Super Nintendo comes down to four hardware-first tricks.
           </p>
+        </div>
+
+        <div class="explainer-grid">
+          <article class="explainer-card">
+            <div class="explainer-head">
+              <span class="explainer-num">01</span>
+              <h3>Hijacking the <em>Star Fox</em> chip (<code>GSU-2</code>)</h3>
+            </div>
+            <p>
+              The SNES's base 3.58 MHz CPU is too slow for real-time 3D. Running on the cartridge's
+              21.47 MHz SuperFX coprocessor gives us hardware fixed-point multiply (<code>FMULT</code>)
+              and hardware bitplane pixel plotting (<code>PLOT</code>).
+            </p>
+          </article>
+
+          <article class="explainer-card">
+            <div class="explainer-head">
+              <span class="explainer-num">02</span>
+              <h3>Zero floats, zero alpha blending</h3>
+            </div>
+            <p>
+              32-bit floats, <code>exp()</code>, and smooth alpha blending are replaced with 16-bit
+              fixed-point math, a 256-entry Gaussian lookup table, and 4&times;4 Bayer ordered
+              dithering—turning translucent splats into fast opaque <code>PLOT</code> calls.
+            </p>
+          </article>
+
+          <article class="explainer-card">
+            <div class="explainer-head">
+              <span class="explainer-num">03</span>
+              <h3>Single-pass O(N) depth sorting in 64 KB SRAM</h3>
+            </div>
+            <p>
+              Instead of a GPU sort, each projected splat drops into one of 256 depth-bucket linked
+              lists directly in cartridge RAM—sorting 1,500 splats back-to-front in a single linear pass.
+            </p>
+          </article>
+
+          <article class="explainer-card">
+            <div class="explainer-head">
+              <span class="explainer-num">04</span>
+              <h3>Dither-aware training + 512-byte I-cache loops</h3>
+            </div>
+            <p>
+              Scenes are trained with differentiable quantization and Bayer dithering so 252 palette
+              colors don't turn speckled, and every hot SuperFX loop is hand-packed under the chip's
+              512-byte instruction cache.
+            </p>
+          </article>
         </div>
 
         <div class="arch-card">
@@ -540,13 +588,19 @@
   </main>
 
   <footer class="footer">
-    <div class="container footer-inner">
-      <div class="mono">SNES 3DGS</div>
-      <div class="footer-links">
-        <a href="https://github.com/dcower/snes-gaussian-splatting" target="_blank" rel="noopener">GitHub</a>
-        <a href="./ml/SPEC.md">Binary format</a>
-        <a href="../vmu-smol-language-model/">VMU Smol LM →</a>
+    <div class="container">
+      <div class="footer-inner">
+        <div class="mono">SNES 3DGS</div>
+        <div class="footer-links">
+          <a href="https://github.com/dcower/snes-gaussian-splatting" target="_blank" rel="noopener">GitHub</a>
+          <a href="./ml/SPEC.md">Binary format</a>
+          <a href="../vmu-smol-language-model/">VMU Smol LM →</a>
+        </div>
       </div>
+      <p class="footer-disclaimer">
+        Independent research &amp; hobby project. Not affiliated with or endorsed by Nintendo or Apple.
+        SNES, Super FX, Mario, and Link are trademarks of Nintendo; Apple Vision Pro is a trademark of Apple Inc.
+      </p>
     </div>
   </footer>
 

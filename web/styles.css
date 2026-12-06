@@ -987,6 +987,75 @@ code,
   font-size: 0.95rem;
 }
 
+/* ---- Plain-English Explainer Cards ---- */
+.explainer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.explainer-card {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.explainer-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.explainer-num {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-line);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--gold);
+  margin-top: 1px;
+}
+
+.explainer-card h3 {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+  line-height: 1.32;
+  color: var(--text);
+}
+
+.explainer-card h3 code,
+.explainer-card p code {
+  font-size: 0.85em;
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--text);
+}
+
+.explainer-card p {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.58;
+  color: var(--text-muted);
+}
+
 /* ---- Hardware Architecture Diagram & I-Cache ---- */
 .arch-card {
   background: var(--bg-elev);
@@ -1456,6 +1525,15 @@ code,
   color: var(--gold);
 }
 
+.footer-disclaimer {
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 0.74rem;
+  line-height: 1.55;
+  color: var(--text-dim);
+}
+
 /* ---- Responsive Breakpoints ---- */
 @media (max-width: 960px) {
   .hero-stage {
@@ -1658,8 +1736,13 @@ code,
     gap: 2px;
   }
 
+  .explainer-grid,
   .gif-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .explainer-card {
+    padding: 14px 15px;
   }
 
   .rom-hero {
