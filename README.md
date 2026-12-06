@@ -6,7 +6,29 @@ No floating-point coprocessor. No host-side rendering cheats. Every single pixel
 
 ---
 
-## Live `bsnes` SuperFX Emulator Showcase (256×224)
+## Live Animated `bsnes` SuperFX Demos (Captured Direct from Real `.sfc` ROM)
+
+Every single frame below was captured directly from cycle-accurate **`bsnes_libretro`** executing [`rom/out/snes_3dgs.sfc`](rom/out/snes_3dgs.sfc) at **1× authentic NTSC SuperFX GSU-2 timing** (~6.0–7.5 FPS in Full Gaussian `GAUS` mode, jumping to **15 FPS** when `X` toggles live Splat-Center Point Cloud `PTS` mode — zero host-side cheats, zero speedup):
+
+<p align="center">
+  <img src="rom/out/gifs/snes_3dgs_showcase.gif" alt="SUPER FX2 2026 RELICS — Live 4-Scene SNES SuperFX 3DGS Showcase" width="512" />
+  <br />
+  <em>Real-time <code>bsnes</code> capture of <code>snes_3dgs.sfc</code>: <code>01: VISION PRO</code> (with live <code>X</code> 15 FPS Point-Cloud toggle) → <code>SELECT</code> → <code>02: ICED BOBA</code> → <code>03: MARIO</code> → <code>04: LINK</code>.</em>
+</p>
+
+### 360° Real-Time Turntable Spins (All 4 Specimens on SuperFX Mode 3)
+
+| `01: VISION PRO` (1,016 splats · 6.0 FPS GAUS / 15 FPS `X` PTS) | `02: ICED BOBA` (764 splats · 6.5 FPS) |
+| :---: | :---: |
+| ![Vision Pro 360° real-time SuperFX spin + live X point cloud](rom/out/gifs/vision_pro.gif) | ![Iced Boba 360° real-time SuperFX spin](rom/out/gifs/iced_boba.gif) |
+
+| `03: MARIO` (1,532 splats · 6.0 FPS) | `04: LINK` (1,496 splats · 7.1 FPS) |
+| :---: | :---: |
+| ![Mario 360° real-time SuperFX spin](rom/out/gifs/mario.gif) | ![Link 360° real-time SuperFX spin](rom/out/gifs/link.gif) |
+
+---
+
+## Static `bsnes` SuperFX Emulator Screenshots (256×224)
 
 Booting [`rom/out/snes_3dgs.sfc`](rom/out/snes_3dgs.sfc) in cycle-accurate **`bsnes`** (`SELECT` cycles through all 4 specimens; `X` toggles live Splat-Center Point Cloud mode; D-pad orbits; `L/R` zooms):
 
@@ -46,7 +68,7 @@ Trained end-to-end on 48 orbit views and evaluated on 16 held-out test views (`1
 - **`ml/`** ([`ml/README.md`](ml/README.md), [`ml/SPEC.md`](ml/SPEC.md)):
   - Differentiable 3DGS + Smooth-STE Bayer-QAT training pipeline on Apple Silicon MPS (`train_3dgs.py`, `run_ablation.py`, `pack_scenes.py`), bit-exact fixed-point reference renderer (`ref_render.py`), textured Mario & Link 3D asset pipelines (`mario/`, `link/`, `assets_3d/`), unified 4-scene `out/splats.bin` (`59,888 B`), and 20 golden verification frames (`out/golden_manifest.json`).
 - **`rom/`** ([`rom/README.md`](rom/README.md)):
-  - Complete 65C816 Mode 3 double-buffered shell (`src/main.asm`) + real SuperFX GSU-2 3DGS engine (`src/gsu_3dgs.asm`, 3 I-cache blocks `207B / 328B / 454B <= 512B`), reproducible builder (`build.py`), headless `bsnes`+`snes9x` libretro runner (`tools/snes_runner.c`), automated bit-exact verifier (`verify_rom.py`), unified 4-scene cartridge (`out/snes_3dgs.sfc`), and 4 standalone single-specimen ROMs (`out/snes_{vision_pro,iced_boba,mario,link}.sfc`).
+  - Complete 65C816 Mode 3 double-buffered shell (`src/main.asm`) + real SuperFX GSU-2 3DGS engine (`src/gsu_3dgs.asm`, 3 I-cache blocks `207B / 328B / 454B <= 512B`), reproducible builder (`build.py`), headless `bsnes`+`snes9x` libretro runner (`tools/snes_runner.c`), automated bit-exact verifier (`verify_rom.py`), real-emulator GIF recorder (`make_gifs.py`), unified 4-scene cartridge (`out/snes_3dgs.sfc`), and 4 standalone single-specimen ROMs (`out/snes_{vision_pro,iced_boba,mario,link}.sfc`).
 
 ## Quick Start
 
@@ -59,4 +81,7 @@ uv run snes-superfx-3dgs/rom/build.py --scene link --out snes-superfx-3dgs/rom/o
 
 # Verify header, 512B I-cache, and 0.000000 MAE pixel-exactness across all 4 scenes in bsnes + snes9x
 uv run --with pillow --with numpy snes-superfx-3dgs/rom/verify_rom.py
+
+# Re-record all 5 real-time bsnes animated GIFs into snes-superfx-3dgs/rom/out/gifs/
+uv run --with pillow --with numpy snes-superfx-3dgs/rom/make_gifs.py
 ```

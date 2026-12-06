@@ -2,6 +2,24 @@
 
 A genuine, bootable 1993 **Super Nintendo Entertainment System (SNES) + SuperFX (GSU-2)** `.sfc` cartridge ROM (`SUPERFX 2026 RELICS`) that renders **4 switchable trained 3D Gaussian Splatting scenes** (**Vision Pro**, **Iced Boba**, **Mario**, and **Link**) in real time on the **21.47 MHz SuperFX RISC coprocessor** into SNES **Mode 3 (256-color 8bpp)** graphics, framed inside an authentic 1993 Argonaut/Nintendo CES tech-demo HUD.
 
+## Real-Time Animated `bsnes` Captures (512×448 Lossless 2× Pixel Art)
+
+Captured directly from cycle-accurate **`bsnes_libretro`** booting `out/snes_3dgs.sfc` at authentic 1× NTSC SuperFX GSU-2 frame rates (~6.0–7.5 FPS in `GAUS` mode, jumping to **15 FPS** on live `X` Point Cloud `PTS` toggle — `0` RGB round-trip loss):
+
+<p align="center">
+  <img src="out/gifs/snes_3dgs_showcase.gif" alt="SUPER FX2 2026 RELICS — Real-Time 4-Scene SNES SuperFX Showcase" width="512" />
+  <br />
+  <em>Live <code>bsnes</code> showcase of <code>out/snes_3dgs.sfc</code> cycling through all 4 specimens (<code>SELECT</code>) with live <code>X</code> Point-Cloud toggle.</em>
+</p>
+
+| `01: VISION PRO` (360° Spin + Live `X` 15 FPS PTS) | `02: ICED BOBA` (360° Spin · 6.5 FPS) |
+| :---: | :---: |
+| ![Vision Pro 360° real-time SuperFX spin](out/gifs/vision_pro.gif) | ![Iced Boba 360° real-time SuperFX spin](out/gifs/iced_boba.gif) |
+
+| `03: MARIO` (360° Spin · 6.0 FPS · 1,532 splats) | `04: LINK` (360° Spin · 7.1 FPS · 1,496 splats) |
+| :---: | :---: |
+| ![Mario 360° real-time SuperFX spin](out/gifs/mario.gif) | ![Link 360° real-time SuperFX spin](out/gifs/link.gif) |
+
 ## Real `bsnes` SuperFX Emulator Screenshots (256×224 Mode 3)
 
 Every image below was captured directly from cycle-accurate **`bsnes_libretro`** booting `out/snes_3dgs.sfc` — verified **`0.000000` MAE (20,480 / 20,480 exact RGB888 pixels)** against the fixed-point Python reference renderer (`../ml/ref_render.py`).
@@ -69,4 +87,7 @@ uv run snes-superfx-3dgs/rom/build.py --splats snes-superfx-3dgs/ml/out/splats.b
 
 # 4. Run full header/opcode/I-cache audit + dual-emulator (bsnes + snes9x) bit-exact verification across all 4 scenes
 uv run --with pillow --with numpy snes-superfx-3dgs/rom/verify_rom.py --splats snes-superfx-3dgs/ml/out/splats.bin
+
+# 5. Re-capture all 5 lossless real-time bsnes animated GIFs into out/gifs/
+uv run --with pillow --with numpy snes-superfx-3dgs/rom/make_gifs.py
 ```
