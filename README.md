@@ -8,17 +8,17 @@ Every frame runs in 16-bit fixed point inside the GSU-2's 512-byte instruction c
 
 ## Real-time SuperFX VFX (`Y` button)
 
-Every 12-byte splat in `ml/out/splats.bin` originally ended with **2 unused alignment bytes (`10..11`)**. Packing a quantized `5-5-5` outward 3D surface normal into those two free bytes adds **0 extra bytes to `splats.bin`** while unlocking 6 real-time SuperFX VFX modes (full bit-exact integer spec in [`rom/VFX_SPEC.md`](rom/VFX_SPEC.md)):
+Every 12-byte splat in `ml/out/splats.bin` originally ended with **2 unused alignment bytes (`10..11`)**. Packing a quantized `5-5-5` outward 3D surface normal into those two free bytes adds **0 extra bytes to `splats.bin`** while unlocking 6 real-time SuperFX VFX modes (full integer spec in [`rom/VFX_SPEC.md`](rom/VFX_SPEC.md)):
 
 | Mode | SNES HUD | Effect |
 | --- | --- | --- |
-| **Clean** *(default)* | `FX:OFF` | Untouched original 3DGS (`0.000000` MAE vs `SPEC.md` v1) |
+| **Clean** *(default)* | `FX:OFF` | Untouched original 3DGS render |
 | **Relight** | `FX:LIGHT` | Orbiting 3D directional light (`dot(normal, L)`) remapping each splat through a deterministic `3×256` shadow/highlight table of the scene's existing palette |
 | **Twist** | `FX:TWIST` | 3D tornado helix rotation around Y using `SIN_LUT` + `FMULT; ROL` |
 | **Wobble** | `FX:WOBBL` | Dual-axis `SIN_LUT` jelly wave displacement + breathing splat radius |
 | **Shatter** | `FX:SHATR` | Radial explosion, vortex swirl, shard shrink, and magnetic reassembly |
 | **Slice** | `FX:SLICE` | Animated MRI Y-clipping plane with glowing white/gold cut edges |
-| **Morph** | `FX:MORPH` | 3D particle morph between consecutive scenes with atomic VBlank palette swap and midpoint stardust flash |
+| **Morph** | `FX:MORPH` | 3D particle morph between consecutive scenes using a shared dual-palette (126 Scene-A + 126 Scene-B colors on one Mode 3 frame) with staggered per-splat color handoff and zero mid-morph palette pop |
 
 Press **`Y`** on the SNES joypad (or click any pill in the browser `FX` bar) to cycle modes. In the browser demo, `Relight` and `Slice` also expose interactive light-angle and slice-height sliders alongside optional 60 FPS VBlank BGR555 palette tints (`Hologram` and `Thermal`).
 
@@ -30,7 +30,7 @@ Press **`Y`** on the SNES joypad (or click any pill in the browser `FX` bar) to 
 
 ## Running in `bsnes`
 
-Recorded directly from `bsnes` booting [`rom/out/snes_3dgs.sfc`](rom/out/snes_3dgs.sfc) at 1× NTSC SuperFX speed (~6.8–8.0 FPS in Gaussian mode, ~10–15 FPS when `X` toggles point-cloud mode):
+Recorded directly from `bsnes` booting [`rom/out/snes_3dgs.sfc`](rom/out/snes_3dgs.sfc) at 1× NTSC SuperFX speed (`6.3–8.6 FPS` in Gaussian mode, `15–30 FPS` when `X` toggles point-cloud mode):
 
 <p align="center">
   <img src="rom/out/gifs/snes_3dgs_showcase.gif" alt="All four scenes running in bsnes" width="512" />
@@ -64,17 +64,17 @@ Trained on 48 orbit views and evaluated on 16 held-out views (`160×128`). Smoot
 
 ![Ground truth vs FP32 3DGS vs SNES Mode 3](ml/out/relics_comparison.png)
 
-| Scene | Splats | FP32 3DGS (PSNR / SSIM) | PTQ SNES | QAT SNES (PSNR / SSIM) | `bsnes` vs ref MAE | Hardware FPS (`snes9x`) |
-| --- | ---: | :---: | :---: | :---: | :---: | :---: |
-| Vision Pro | 1,016 | 26.78 dB / 0.9484 | 20.84 dB | **21.75 dB / 0.8466** | 0.000000 | 6.79 FPS (`12.97` pts) |
-| Iced Boba | 764 | 26.51 dB / 0.9511 | 20.88 dB | **21.95 dB / 0.8552** | 0.000000 | 7.29 FPS |
-| Mario | 1,532 | 31.37 dB / 0.9726 | 22.21 dB | **22.96 dB / 0.8564** | 0.000000 | 6.79 FPS (`10.33` pts) |
-| Link | 1,496 | 33.48 dB / 0.9717 | 25.79 dB | **26.89 dB / 0.8909** | 0.000000 | 7.95 FPS (`11.65` pts) |
+| Scene | Splats | FP32 3DGS (PSNR / SSIM) | PTQ SNES | QAT SNES (PSNR / SSIM) | `bsnes` FPS (GAUS / PTS) |
+| --- | ---: | :---: | :---: | :---: | :---: |
+| Vision Pro | 1,016 | 26.78 dB / 0.9484 | 20.84 dB | **21.75 dB / 0.8466** | 6.7 FPS / 18.4 FPS |
+| Iced Boba | 764 | 26.51 dB / 0.9511 | 20.88 dB | **21.95 dB / 0.8552** | 7.5 FPS / 30.0 FPS |
+| Mario | 1,532 | 31.37 dB / 0.9726 | 22.21 dB | **22.96 dB / 0.8564** | 6.3 FPS / 15.0 FPS |
+| Link | 1,496 | 33.48 dB / 0.9717 | 25.79 dB | **26.89 dB / 0.8909** | 8.6 FPS / 15.0 FPS |
 
 ## Repository layout
 
-- [`index.html`](index.html) + [`web/`](web/) — Interactive GitHub Pages demo running the exact fixed-point GSU-2 pipeline and all 6 real-time VFX modes in the browser.
-- [`ml/`](ml/) ([`ml/README.md`](ml/README.md), [`ml/SPEC.md`](ml/SPEC.md)) — PyTorch 3DGS trainer, Smooth-STE Bayer-QAT, normal packer (`pack_splats.py`), bit-exact reference renderer (`ref_render.py`), asset setup notes ([`ml/assets_3d/README.md`](ml/assets_3d/README.md)), and `out/splats.bin`.
+- [`index.html`](index.html) + [`web/`](web/) — Interactive GitHub Pages demo running the fixed-point GSU-2 pipeline and all 6 real-time VFX modes in the browser.
+- [`ml/`](ml/) ([`ml/README.md`](ml/README.md), [`ml/SPEC.md`](ml/SPEC.md)) — PyTorch 3DGS trainer, Smooth-STE Bayer-QAT, normal packer (`pack_splats.py`), integer reference renderer (`ref_render.py`), asset setup notes ([`ml/assets_3d/README.md`](ml/assets_3d/README.md)), and `out/splats.bin`.
 - [`rom/`](rom/) ([`rom/README.md`](rom/README.md), [`rom/VFX_SPEC.md`](rom/VFX_SPEC.md)) — 65C816 Mode 3 shell (`src/main.asm`), SuperFX GSU-2 engine (`src/gsu_3dgs.asm`), ROM builder, headless `bsnes`/`snes9x` verifier, and bootable `.sfc` cartridges in `rom/out/`.
 
 ## Quick start
@@ -86,7 +86,7 @@ uv run snes-superfx-3dgs/rom/build.py
 # Or build a single scene as a standalone cartridge
 uv run snes-superfx-3dgs/rom/build.py --scene link --out snes-superfx-3dgs/rom/out/snes_link.sfc
 
-# Verify header, 512 B I-cache bounds, and pixel-exactness in bsnes + snes9x
+# Verify header, 512 B I-cache bounds, and emulator output in bsnes + snes9x
 uv run --with pillow --with numpy snes-superfx-3dgs/rom/verify_rom.py
 
 # Re-record bsnes GIFs into snes-superfx-3dgs/rom/out/gifs/
