@@ -688,17 +688,17 @@ function renderAblationExplorer() {
     const ticks = isPsnr ? [18, 22, 26, 30, 34] : [0.75, 0.80, 0.85, 0.90, 0.95, 1.0];
 
     el.ablationLegend.innerHTML = `
-      <span class="legend-item"><span class="legend-swatch" style="background:#8b80f9"></span>FP32</span>
-      <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>Naive PTQ</span>
-      <span class="legend-item"><span class="legend-swatch" style="background:#34d399"></span>QAT (SNES)</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:var(--indigo)"></span>FP32</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:var(--svg-amber)"></span>Naive PTQ</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:var(--emerald)"></span>QAT (SNES)</span>
     `;
 
     let svg = `<svg class="ablation-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Four-scene quality comparison chart">`;
 
     for (const t of ticks) {
       const y = yScale(t);
-      svg += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="rgba(255,255,255,0.07)" />`;
-      svg += `<text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" fill="#667085" font-family="ui-monospace, monospace" font-size="11">${isPsnr ? t + " dB" : t.toFixed(2)}</text>`;
+      svg += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="var(--svg-grid)" />`;
+      svg += `<text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" fill="var(--svg-text-dim)" font-family="ui-monospace, monospace" font-size="11">${isPsnr ? t + " dB" : t.toFixed(2)}</text>`;
     }
 
     const groupW = plotW / shipped.length;
@@ -709,9 +709,9 @@ function renderAblationExplorer() {
       const r = s.run;
       const gx = pad.left + i * groupW + groupW / 2;
       const vals = [
-        { v: r.fp32_test[metric], color: "#8b80f9" },
-        { v: r.ptq_snes_fixed_point_test[metric], color: "#f59e0b" },
-        { v: r.qat_snes_fixed_point_test[metric], color: "#34d399" },
+        { v: r.fp32_test[metric], color: "var(--indigo)" },
+        { v: r.ptq_snes_fixed_point_test[metric], color: "var(--svg-amber)" },
+        { v: r.qat_snes_fixed_point_test[metric], color: "var(--emerald)" },
       ];
       const startX = gx - (3 * barW + 2 * gap) / 2;
 
@@ -721,12 +721,12 @@ function renderAblationExplorer() {
         const bx = startX + j * (barW + gap);
         const by = yScale(b.v);
         const bh = Math.max(2, pad.top + plotH - by);
-        svg += `<rect x="${bx}" y="${by}" width="${barW}" height="${bh}" rx="4" fill="${b.color}" opacity="${j === 1 ? 0.82 : 0.92}" />`;
-        svg += `<text x="${bx + barW / 2}" y="${by - 6}" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="10">${isPsnr ? b.v.toFixed(1) : b.v.toFixed(3)}</text>`;
+        svg += `<rect x="${bx}" y="${by}" width="${barW}" height="${bh}" rx="4" fill="${b.color}" opacity="${j === 1 ? 0.85 : 0.94}" />`;
+        svg += `<text x="${bx + barW / 2}" y="${by - 6}" text-anchor="middle" fill="var(--svg-text-sub)" font-family="ui-monospace, monospace" font-size="10">${isPsnr ? b.v.toFixed(1) : b.v.toFixed(3)}</text>`;
       });
 
-      svg += `<text x="${gx}" y="${H - 22}" text-anchor="middle" fill="#eef1f6" font-family="ui-monospace, monospace" font-size="11" font-weight="600">${s.label}</text>`;
-      svg += `<text x="${gx}" y="${H - 8}" text-anchor="middle" fill="#667085" font-family="ui-monospace, monospace" font-size="10">${r.num_splats_exported.toLocaleString()} splats</text>`;
+      svg += `<text x="${gx}" y="${H - 22}" text-anchor="middle" fill="var(--svg-text)" font-family="ui-monospace, monospace" font-size="11" font-weight="600">${s.label}</text>`;
+      svg += `<text x="${gx}" y="${H - 8}" text-anchor="middle" fill="var(--svg-text-dim)" font-family="ui-monospace, monospace" font-size="10">${r.num_splats_exported.toLocaleString()} splats</text>`;
       svg += `</g>`;
     });
 
@@ -770,31 +770,31 @@ function renderAblationExplorer() {
 
   el.ablationLegend.innerHTML = `
     <span class="legend-item"><span class="legend-swatch dashed"></span>Anisotropic FP32</span>
-    <span class="legend-item"><span class="legend-swatch" style="background:#8b80f9"></span>Isotropic FP32</span>
-    <span class="legend-item"><span class="legend-swatch" style="background:#34d399"></span>QAT (SNES)</span>
-    <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>Naive PTQ</span>
+    <span class="legend-item"><span class="legend-swatch" style="background:var(--indigo)"></span>Isotropic FP32</span>
+    <span class="legend-item"><span class="legend-swatch" style="background:var(--emerald)"></span>QAT (SNES)</span>
+    <span class="legend-item"><span class="legend-swatch" style="background:var(--svg-amber)"></span>Naive PTQ</span>
   `;
 
   let svg = `<svg class="ablation-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Splat count scaling curve">`;
 
   for (const t of ticks) {
     const y = yScale(t);
-    svg += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="rgba(255,255,255,0.07)" />`;
-    svg += `<text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" fill="#667085" font-family="ui-monospace, monospace" font-size="11">${isPsnr ? t + " dB" : t.toFixed(2)}</text>`;
+    svg += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="var(--svg-grid)" />`;
+    svg += `<text x="${pad.left - 10}" y="${y + 4}" text-anchor="end" fill="var(--svg-text-dim)" font-family="ui-monospace, monospace" font-size="11">${isPsnr ? t + " dB" : t.toFixed(2)}</text>`;
   }
 
   const xTicks = [256, 512, 768, 1024, 2048];
   for (const xt of xTicks) {
     const x = xScale(xt);
-    svg += `<line x1="${x}" y1="${pad.top}" x2="${x}" y2="${pad.top + plotH}" stroke="rgba(255,255,255,0.045)" />`;
-    svg += `<text x="${x}" y="${H - 16}" text-anchor="middle" fill="#98a2b3" font-family="ui-monospace, monospace" font-size="11">${xt}</text>`;
+    svg += `<line x1="${x}" y1="${pad.top}" x2="${x}" y2="${pad.top + plotH}" stroke="var(--svg-grid-faint)" />`;
+    svg += `<text x="${x}" y="${H - 16}" text-anchor="middle" fill="var(--svg-text-muted)" font-family="ui-monospace, monospace" font-size="11">${xt}</text>`;
   }
-  svg += `<text x="${pad.left + plotW / 2}" y="${H - 2}" text-anchor="middle" fill="#667085" font-family="ui-monospace, monospace" font-size="10">SPLAT COUNT (LOG₂)</text>`;
+  svg += `<text x="${pad.left + plotW / 2}" y="${H - 2}" text-anchor="middle" fill="var(--svg-text-dim)" font-family="ui-monospace, monospace" font-size="10">SPLAT COUNT (LOG₂)</text>`;
 
   if (anisoRun) {
     const ay = yScale(anisoRun.fp32_test[metric]);
-    svg += `<line x1="${pad.left}" y1="${ay}" x2="${W - pad.right}" y2="${ay}" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="5 5" opacity="0.7" />`;
-    svg += `<text x="${W - pad.right - 4}" y="${ay - 6}" text-anchor="end" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="10">Aniso FP32 (1024): ${fmt(anisoRun.fp32_test[metric])}</text>`;
+    svg += `<line x1="${pad.left}" y1="${ay}" x2="${W - pad.right}" y2="${ay}" stroke="var(--svg-text-muted)" stroke-width="1.3" stroke-dasharray="5 5" opacity="0.7" />`;
+    svg += `<text x="${W - pad.right - 4}" y="${ay - 6}" text-anchor="end" fill="var(--svg-text-muted)" font-family="ui-monospace, monospace" font-size="10">Aniso FP32 (1024): ${fmt(anisoRun.fp32_test[metric])}</text>`;
   }
 
   const qatPts = isoRuns.map((r) => [xScale(r.num_splats_target), yScale(r.qat_snes_fixed_point_test[metric])]);
@@ -805,12 +805,12 @@ function renderAblationExplorer() {
     ...qatPts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`),
     ...ptqPts.slice().reverse().map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`),
   ].join(" ");
-  svg += `<polygon points="${polyStr}" fill="rgba(52, 211, 153, 0.12)" />`;
+  svg += `<polygon points="${polyStr}" fill="var(--svg-emerald-fill)" />`;
 
   const pathOf = (pts) => pts.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-  svg += `<path d="${pathOf(fp32Pts)}" fill="none" stroke="#8b80f9" stroke-width="2.2" />`;
-  svg += `<path d="${pathOf(ptqPts)}" fill="none" stroke="#f59e0b" stroke-width="2" />`;
-  svg += `<path d="${pathOf(qatPts)}" fill="none" stroke="#34d399" stroke-width="2.5" />`;
+  svg += `<path d="${pathOf(fp32Pts)}" fill="none" stroke="var(--indigo)" stroke-width="2.2" />`;
+  svg += `<path d="${pathOf(ptqPts)}" fill="none" stroke="var(--svg-amber)" stroke-width="2" />`;
+  svg += `<path d="${pathOf(qatPts)}" fill="none" stroke="var(--emerald)" stroke-width="2.5" />`;
 
   const shippedTarget = state.ablationView === "vision_pro" ? 1024 : 768;
 
@@ -824,12 +824,12 @@ function renderAblationExplorer() {
     svg += `<g class="chart-hit" data-idx="${idx}" style="cursor:pointer">`;
     svg += `<rect x="${x - 24}" y="${pad.top}" width="48" height="${plotH}" fill="transparent" />`;
     if (isShipped) {
-      svg += `<line x1="${x}" y1="${pad.top}" x2="${x}" y2="${pad.top + plotH}" stroke="rgba(242,193,78,0.45)" stroke-dasharray="3 3" />`;
-      svg += `<text x="${x}" y="${pad.top + 11}" text-anchor="middle" fill="#f2c14e" font-family="ui-monospace, monospace" font-size="9.5">IN ROM</text>`;
+      svg += `<line x1="${x}" y1="${pad.top}" x2="${x}" y2="${pad.top + plotH}" stroke="var(--svg-gold-stroke)" stroke-dasharray="3 3" />`;
+      svg += `<text x="${x}" y="${pad.top + 11}" text-anchor="middle" fill="var(--gold)" font-family="ui-monospace, monospace" font-size="9.5">IN ROM</text>`;
     }
-    svg += `<circle cx="${x}" cy="${yFp}" r="4" fill="#8b80f9" stroke="#090b10" stroke-width="1.5" />`;
-    svg += `<circle cx="${x}" cy="${yPtq}" r="4" fill="#f59e0b" stroke="#090b10" stroke-width="1.5" />`;
-    svg += `<circle cx="${x}" cy="${yQat}" r="${isShipped ? 5.5 : 4.5}" fill="#34d399" stroke="#090b10" stroke-width="1.6" />`;
+    svg += `<circle cx="${x}" cy="${yFp}" r="4" fill="var(--indigo)" stroke="var(--bg-elev)" stroke-width="1.5" />`;
+    svg += `<circle cx="${x}" cy="${yPtq}" r="4" fill="var(--svg-amber)" stroke="var(--bg-elev)" stroke-width="1.5" />`;
+    svg += `<circle cx="${x}" cy="${yQat}" r="${isShipped ? 5.5 : 4.5}" fill="var(--emerald)" stroke="var(--bg-elev)" stroke-width="1.6" />`;
     svg += `</g>`;
   });
 

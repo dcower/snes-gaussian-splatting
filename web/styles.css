@@ -1,6 +1,7 @@
 /* SNES 3DGS — Clean dark studio stylesheet with docked handheld console deck */
 
 :root {
+  color-scheme: dark;
   --bg: #090b10;
   --bg-elev: #11151e;
   --bg-panel: #151a25;
@@ -17,6 +18,27 @@
   --gold-line: rgba(242, 193, 78, 0.42);
   --emerald: #34d399;
   --indigo: #8b80f9;
+
+  --svg-bg: #0d111a;
+  --svg-panel: #151a25;
+  --svg-card: #1a1f2d;
+  --svg-border: rgba(255, 255, 255, 0.16);
+  --svg-border-soft: rgba(255, 255, 255, 0.08);
+  --svg-text: #eef1f6;
+  --svg-text-sub: #cbd5e1;
+  --svg-text-muted: #98a2b3;
+  --svg-text-dim: #667085;
+  --svg-grid: rgba(255, 255, 255, 0.07);
+  --svg-grid-faint: rgba(255, 255, 255, 0.045);
+  --svg-gold-stroke: rgba(242, 193, 78, 0.45);
+  --svg-gold-stroke-soft: rgba(242, 193, 78, 0.28);
+  --svg-gold-stroke-strong: rgba(242, 193, 78, 0.6);
+  --svg-indigo-stroke: rgba(139, 128, 249, 0.45);
+  --svg-indigo-stroke-soft: rgba(139, 128, 249, 0.3);
+  --svg-emerald-stroke: rgba(52, 211, 153, 0.45);
+  --svg-emerald-stroke-soft: rgba(52, 211, 153, 0.3);
+  --svg-emerald-fill: rgba(52, 211, 153, 0.12);
+  --svg-amber: #f59e0b;
 
   --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
@@ -145,6 +167,44 @@ code,
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.theme-toggle:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+  background: var(--bg-panel);
+}
+
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.theme-toggle .icon-moon {
+  display: none;
+}
+
+[data-theme="light"] .theme-toggle .icon-sun {
+  display: none;
+}
+
+[data-theme="light"] .theme-toggle .icon-moon {
+  display: block;
 }
 
 .pill-link {
@@ -3823,4 +3883,481 @@ code,
   .rot-cov-ops {
     text-align: left;
   }
+
+  .theme-toggle {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* ============================================================================
+   Light Mode — Museum-Grade Daylight Studio & Warm Dove-Gray SNES Hardware
+   ============================================================================ */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f6fa;
+  --bg-elev: #ffffff;
+  --bg-panel: #f8f9fc;
+  --bg-panel-hover: #eef1f7;
+  --bg-inset: #f0f2f7;
+  --border: rgba(15, 23, 42, 0.11);
+  --border-strong: rgba(15, 23, 42, 0.22);
+  --text: #111827;
+  --text-muted: #4b5563;
+  --text-dim: #64748b;
+
+  --gold: #a16207;
+  --gold-soft: rgba(161, 98, 7, 0.10);
+  --gold-line: rgba(161, 98, 7, 0.36);
+  --emerald: #0f766e;
+  --indigo: #4f46e5;
+
+  --svg-bg: #f8f9fc;
+  --svg-panel: #ffffff;
+  --svg-card: #f0f3f8;
+  --svg-border: rgba(15, 23, 42, 0.16);
+  --svg-border-soft: rgba(15, 23, 42, 0.09);
+  --svg-text: #0f172a;
+  --svg-text-sub: #334155;
+  --svg-text-muted: #475569;
+  --svg-text-dim: #64748b;
+  --svg-grid: rgba(15, 23, 42, 0.09);
+  --svg-grid-faint: rgba(15, 23, 42, 0.05);
+  --svg-gold-stroke: rgba(161, 98, 7, 0.45);
+  --svg-gold-stroke-soft: rgba(161, 98, 7, 0.28);
+  --svg-gold-stroke-strong: rgba(161, 98, 7, 0.65);
+  --svg-indigo-stroke: rgba(79, 70, 229, 0.42);
+  --svg-indigo-stroke-soft: rgba(79, 70, 229, 0.28);
+  --svg-emerald-stroke: rgba(15, 118, 110, 0.42);
+  --svg-emerald-stroke-soft: rgba(15, 118, 110, 0.28);
+  --svg-emerald-fill: rgba(15, 118, 110, 0.11);
+  --svg-amber: #b45309;
+}
+
+[data-theme="light"] body {
+  background:
+    radial-gradient(960px 480px at 20% -8%, rgba(79, 70, 229, 0.065), transparent 65%),
+    radial-gradient(760px 420px at 84% 4%, rgba(161, 98, 7, 0.055), transparent 60%),
+    var(--bg);
+}
+
+[data-theme="light"] .topbar {
+  background: rgba(245, 246, 250, 0.88);
+}
+
+[data-theme="light"] .brand-mark {
+  background: linear-gradient(135deg, rgba(161, 98, 7, 0.14), rgba(79, 70, 229, 0.14));
+}
+
+[data-theme="light"] .nav-links a:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+
+[data-theme="light"] .pill-link,
+[data-theme="light"] .theme-toggle {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+/* Warm dove-gray classic SNES handheld housing */
+[data-theme="light"] .handheld {
+  background: linear-gradient(180deg, #e5e3ec 0%, #d5d2df 100%);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 20px 46px rgba(15, 23, 42, 0.12),
+    0 2px 6px rgba(15, 23, 42, 0.05);
+}
+
+[data-theme="light"] .scene-btn {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(15, 23, 42, 0.11);
+  color: #374151;
+}
+
+[data-theme="light"] .scene-btn:hover {
+  background: #ffffff;
+  color: #111827;
+}
+
+[data-theme="light"] .scene-btn.active {
+  background: #ffffff;
+  border-color: var(--gold-line);
+  color: #111827;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.07);
+}
+
+[data-theme="light"] .console-unit {
+  border-color: rgba(15, 23, 42, 0.18);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="light"] .loading-overlay {
+  color: #eef1f6;
+}
+
+[data-theme="light"] .snes-pad {
+  background: linear-gradient(180deg, #dcd9e5 0%, #cbc7d6 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.65);
+  color: #2b2938;
+}
+
+[data-theme="light"] .bumper-btn {
+  background: linear-gradient(180deg, #f2f0f7 0%, #dedbe8 100%);
+  border-color: rgba(15, 23, 42, 0.18);
+  color: #322f42;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="light"] .bumper-btn:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #e7e4f0 100%);
+}
+
+[data-theme="light"] .bumper-btn:active,
+[data-theme="light"] .bumper-btn.pressed {
+  background: #c6c1d4;
+}
+
+[data-theme="light"] .dpad-btn {
+  background: #363945;
+  border-color: rgba(15, 23, 42, 0.35);
+  color: #e5e8f0;
+}
+
+[data-theme="light"] .dpad-btn:hover {
+  background: #444858;
+}
+
+[data-theme="light"] .dpad-btn:active,
+[data-theme="light"] .dpad-btn.pressed {
+  color: #ffffff;
+}
+
+[data-theme="light"] .dpad-center {
+  background: #2c2f3a;
+}
+
+[data-theme="light"] .dpad-center::after {
+  background: #1f222b;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="light"] .pill-bar {
+  background: #4c5060;
+  border-color: rgba(15, 23, 42, 0.25);
+}
+
+[data-theme="light"] .pill-ctrl:hover .pill-bar {
+  background: #383b48;
+}
+
+[data-theme="light"] .pill-lbl,
+[data-theme="light"] .pad-legend {
+  color: #464357;
+}
+
+[data-theme="light"] .pad-legend {
+  border-top-color: rgba(15, 23, 42, 0.10);
+}
+
+[data-theme="light"] .face-btn {
+  border-color: rgba(15, 23, 42, 0.22);
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.16);
+}
+
+[data-theme="light"] .face-x,
+[data-theme="light"] .face-y {
+  background: #877ad4;
+  color: #ffffff;
+}
+
+[data-theme="light"] .face-x.active {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 12px rgba(161, 98, 7, 0.45);
+}
+
+[data-theme="light"] .face-a,
+[data-theme="light"] .face-b {
+  background: #5545b5;
+  color: #ffffff;
+}
+
+[data-theme="light"] .display-bar {
+  color: #374151;
+}
+
+[data-theme="light"] .seg-group {
+  background: rgba(255, 255, 255, 0.65);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+[data-theme="light"] .seg-btn.active {
+  background: #ffffff;
+  color: var(--gold);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), inset 0 0 0 1px var(--gold-line);
+}
+
+/* Panels, stage cards, Bayer inspector, scrubber */
+[data-theme="light"] .panel,
+[data-theme="light"] .card,
+[data-theme="light"] .rom-card,
+[data-theme="light"] .sfx-vs-card,
+[data-theme="light"] .arch-figure,
+[data-theme="light"] .ablation-panel,
+[data-theme="light"] .ct-visual-card {
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+[data-theme="light"] .stage-card.stage-final {
+  border-color: var(--gold-line);
+  background: linear-gradient(180deg, rgba(161, 98, 7, 0.065), #ffffff 55%);
+}
+
+[data-theme="light"] .stage-title code,
+[data-theme="light"] .stage-card p code,
+[data-theme="light"] .rot-lede code,
+[data-theme="light"] .rot-insight-card p code,
+[data-theme="light"] .rot-insight-card h4 code,
+[data-theme="light"] .rot-cov-ops code,
+[data-theme="light"] .ct-rot-budget-strip code {
+  background: rgba(15, 23, 42, 0.06);
+  color: #1e293b;
+}
+
+[data-theme="light"] .stage-frame,
+[data-theme="light"] .splat-box,
+[data-theme="light"] .scrub-stage {
+  border-color: rgba(15, 23, 42, 0.18);
+}
+
+[data-theme="light"] .depth-legend {
+  background: rgba(9, 11, 16, 0.86);
+  color: #eef1f6;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+[data-theme="light"] .bayer-cell {
+  background: #f1f4f9;
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #334155;
+}
+
+[data-theme="light"] .bayer-cell.pass {
+  color: #ffffff;
+  border-color: rgba(15, 23, 42, 0.25);
+}
+
+[data-theme="light"] .studio-range::-webkit-slider-runnable-track {
+  background: #dce1ec;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="light"] .studio-range::-webkit-slider-thumb {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 1px var(--gold-line), 0 2px 5px rgba(15, 23, 42, 0.25);
+}
+
+[data-theme="light"] .studio-range::-moz-range-track {
+  background: #dce1ec;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="light"] .studio-range::-moz-range-thumb {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 1px var(--gold-line), 0 2px 5px rgba(15, 23, 42, 0.25);
+}
+
+[data-theme="light"] .swatch-dot,
+[data-theme="light"] .cgram-preview {
+  border-color: rgba(15, 23, 42, 0.25);
+}
+
+[data-theme="light"] .play-btn:hover {
+  background: rgba(161, 98, 7, 0.16);
+}
+
+[data-theme="light"] .play-btn.active,
+[data-theme="light"] .btn-primary {
+  color: #ffffff;
+}
+
+[data-theme="light"] .rom-hero {
+  background: linear-gradient(135deg, rgba(161, 98, 7, 0.08), rgba(79, 70, 229, 0.06));
+}
+
+[data-theme="light"] .sfx-vs-card.sfx-vs-highlight {
+  background: linear-gradient(180deg, rgba(161, 98, 7, 0.07), #ffffff 75%);
+}
+
+[data-theme="light"] .arch-tab.active {
+  background: linear-gradient(180deg, rgba(161, 98, 7, 0.14), rgba(161, 98, 7, 0.05));
+}
+
+/* Keep Assembly Code Editor crisp obsidian dark with bright syntax tokens */
+[data-theme="light"] .ct-editor {
+  --text: #eef1f6;
+  --text-muted: #98a2b3;
+  --text-dim: #73829e;
+  --gold: #f2c14e;
+  --emerald: #34d399;
+  --indigo: #8b80f9;
+  --border: rgba(255, 255, 255, 0.085);
+  background: #0d111a;
+  border-color: rgba(15, 23, 42, 0.20);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+  color: #dbe3f0;
+}
+
+[data-theme="light"] .ct-editor-head {
+  background: #141a27;
+  border-bottom-color: rgba(255, 255, 255, 0.09);
+  color: #98a2b3;
+}
+
+[data-theme="light"] .ct-block {
+  border-bottom-color: rgba(255, 255, 255, 0.06);
+}
+
+[data-theme="light"] .ct-block-title {
+  color: #eef1f6;
+}
+
+[data-theme="light"] .ct-block-tag {
+  color: #98a2b3;
+}
+
+[data-theme="light"] .ct-block.is-active .ct-block-tag {
+  color: #f2c14e;
+}
+
+[data-theme="light"] .ct-file-badge {
+  background: rgba(161, 98, 7, 0.10);
+  border-color: rgba(161, 98, 7, 0.30);
+}
+
+[data-theme="light"] .ct-brace-stroke {
+  stroke: var(--gold);
+}
+
+[data-theme="light"] .ct-conn-pulse {
+  stroke: var(--gold);
+}
+
+[data-theme="light"] .ct-conn-dot {
+  fill: var(--emerald);
+  stroke: var(--bg);
+}
+
+/* Light-mode SRAM bucket board inside the white visual companion */
+[data-theme="light"] .ct-bucket-board {
+  background: #f1f4f9;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+[data-theme="light"] .ct-bkt-row {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.09);
+}
+
+[data-theme="light"] .ct-bkt-row.is-hot {
+  background: rgba(161, 98, 7, 0.09);
+  border-color: rgba(161, 98, 7, 0.32);
+}
+
+[data-theme="light"] .ct-act-btn:hover {
+  background: rgba(161, 98, 7, 0.16);
+}
+
+[data-theme="light"] .ct-plot-decision.is-plot {
+  background: rgba(15, 118, 110, 0.10);
+  border-color: rgba(15, 118, 110, 0.35);
+}
+
+[data-theme="light"] .ct-plot-decision.is-skip {
+  background: rgba(180, 83, 9, 0.10);
+  border-color: rgba(180, 83, 9, 0.35);
+  color: #b45309;
+}
+
+/* Rotation Frame-Budget Panel in Light Mode */
+[data-theme="light"] .rot-panel {
+  border-color: rgba(161, 98, 7, 0.28);
+  background:
+    radial-gradient(560px 220px at 0% 0%, rgba(15, 118, 110, 0.06), transparent 65%),
+    radial-gradient(480px 200px at 100% 0%, rgba(161, 98, 7, 0.055), transparent 60%),
+    #ffffff;
+}
+
+[data-theme="light"] .rot-fps-badge.is-fast {
+  background: rgba(15, 118, 110, 0.10);
+  border-color: rgba(15, 118, 110, 0.35);
+}
+
+[data-theme="light"] .rot-fps-badge.is-slow {
+  background: rgba(220, 38, 38, 0.10);
+  border-color: rgba(220, 38, 38, 0.36);
+  color: #b91c1c;
+}
+
+[data-theme="light"] .rot-share-pill {
+  background: rgba(15, 118, 110, 0.09);
+  border-color: rgba(15, 118, 110, 0.28);
+}
+
+[data-theme="light"] .rot-panel.is-stock-mode .rot-share-pill {
+  color: #b91c1c;
+  background: rgba(220, 38, 38, 0.09);
+  border-color: rgba(220, 38, 38, 0.30);
+}
+
+[data-theme="light"] .rot-bar-track {
+  background: #e9edf5;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="light"] .rot-seg + .rot-seg {
+  border-left-color: rgba(255, 255, 255, 0.65);
+}
+
+[data-theme="light"] .rot-ref-label {
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="light"] .rot-legend {
+  border-top-color: rgba(15, 23, 42, 0.09);
+}
+
+[data-theme="light"] .rot-leg-val {
+  background: rgba(15, 23, 42, 0.055);
+}
+
+[data-theme="light"] .rot-card-num {
+  background: rgba(15, 118, 110, 0.10);
+  border-color: rgba(15, 118, 110, 0.32);
+}
+
+[data-theme="light"] .rot-matrix-mini,
+[data-theme="light"] .rot-cov-row,
+[data-theme="light"] .rot-speed-row {
+  background: #f5f7fb;
+}
+
+[data-theme="light"] .rot-mat-cell.is-zero,
+[data-theme="light"] .rot-cov-row.is-snes,
+[data-theme="light"] .rot-speed-row.is-fast {
+  background: rgba(15, 118, 110, 0.09);
+  border-color: rgba(15, 118, 110, 0.32);
+}
+
+[data-theme="light"] .rot-speed-row.is-stock strong {
+  color: #b91c1c;
+}
+
+[data-theme="light"] .rot-card-foot {
+  border-top-color: rgba(15, 23, 42, 0.09);
+}
+
+[data-theme="light"] .ct-rot-budget-strip {
+  background: rgba(15, 118, 110, 0.08);
+  border-color: rgba(15, 118, 110, 0.28);
 }

@@ -6,6 +6,16 @@
   <title>3D Gaussian Splatting on a 1993 SNES</title>
   <meta name="description" content="Real-time 3D Gaussian Splatting running on a 1993 Super Nintendo SuperFX cartridge in 256-color Mode 3." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2311151e' stroke='%23f2c14e' stroke-width='2'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-weight='700' font-size='14' fill='%23f2c14e'%3EFX%3C/text%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      var s = null;
+      try { s = localStorage.getItem('anach-theme'); } catch (e) {}
+      var t = (s === 'light' || s === 'dark')
+        ? s
+        : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
   <link rel="stylesheet" href="./web/styles.css" />
 </head>
 <body>
@@ -34,6 +44,15 @@
           </svg>
           <span class="hide-sm">GitHub</span>
         </a>
+        <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle color theme" title="Toggle light/dark mode">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
       </div>
     </div>
   </header>
@@ -618,86 +637,86 @@
           <svg class="arch-svg" viewBox="0 -4 980 284" role="img" aria-label="SNES 65C816, LoROM, SuperFX GSU-2, 64 KB SRAM, and PPU Mode 3 architecture diagram">
             <defs>
               <marker id="arr-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M1 1.5 L8.5 5 L1 8.5 Z" fill="#f2c14e" />
+                <path d="M1 1.5 L8.5 5 L1 8.5 Z" fill="var(--gold)" />
               </marker>
               <marker id="arr-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M1 1.5 L8.5 5 L1 8.5 Z" fill="#34d399" />
+                <path d="M1 1.5 L8.5 5 L1 8.5 Z" fill="var(--emerald)" />
               </marker>
               <marker id="arr-ind" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M1 1.5 L8.5 5 L1 8.5 Z" fill="#8b80f9" />
+                <path d="M1 1.5 L8.5 5 L1 8.5 Z" fill="var(--indigo)" />
               </marker>
             </defs>
 
-            <rect x="275" y="18" width="435" height="252" rx="12" fill="#0d111a" stroke="rgba(242,193,78,0.28)" stroke-dasharray="5 5" />
-            <text x="292" y="36" fill="#f2c14e" font-family="ui-monospace, monospace" font-size="10.2" letter-spacing="0.8">SUPERFX CARTRIDGE (256 KB LoROM + 64 KB SRAM)</text>
+            <rect x="275" y="18" width="435" height="252" rx="12" fill="var(--svg-bg)" stroke="var(--svg-gold-stroke-soft)" stroke-dasharray="5 5" />
+            <text x="292" y="36" fill="var(--gold)" font-family="ui-monospace, monospace" font-size="10.2" letter-spacing="0.8">SUPERFX CARTRIDGE (256 KB LoROM + 64 KB SRAM)</text>
 
             <!-- 65C816 -->
-            <rect x="14" y="48" width="212" height="196" rx="10" fill="#151a25" stroke="rgba(139,128,249,0.45)" stroke-width="1.3" />
-            <text x="30" y="74" fill="#8b80f9" font-family="ui-monospace, monospace" font-size="11" font-weight="700">RICOH 5A22 (65C816)</text>
-            <text x="30" y="91" fill="#98a2b3" font-family="ui-monospace, monospace" font-size="10">3.58 MHz · Console CPU</text>
-            <line x1="30" y1="103" x2="210" y2="103" stroke="rgba(255,255,255,0.08)" />
-            <text x="30" y="124" fill="#eef1f6" font-family="ui-monospace, monospace" font-size="10.5">• $4218 Joypad Orbit</text>
-            <text x="30" y="144" fill="#eef1f6" font-family="ui-monospace, monospace" font-size="10.5">• WRAM Wait Loop ($7E:0200)</text>
-            <text x="30" y="164" fill="#eef1f6" font-family="ui-monospace, monospace" font-size="10.5">• V-IRQ Line 208 Blank</text>
-            <text x="30" y="184" fill="#eef1f6" font-family="ui-monospace, monospace" font-size="10.5">• 2× 10 KB DMA → VRAM</text>
-            <text x="30" y="204" fill="#eef1f6" font-family="ui-monospace, monospace" font-size="10.5">• 256-Color CGRAM Upload</text>
-            <text x="30" y="226" fill="#667085" font-family="ui-monospace, monospace" font-size="9.5">RON=1 / RAN=1 handoff</text>
+            <rect x="14" y="48" width="212" height="196" rx="10" fill="var(--svg-panel)" stroke="var(--svg-indigo-stroke)" stroke-width="1.3" />
+            <text x="30" y="74" fill="var(--indigo)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">RICOH 5A22 (65C816)</text>
+            <text x="30" y="91" fill="var(--svg-text-muted)" font-family="ui-monospace, monospace" font-size="10">3.58 MHz · Console CPU</text>
+            <line x1="30" y1="103" x2="210" y2="103" stroke="var(--svg-border-soft)" />
+            <text x="30" y="124" fill="var(--svg-text)" font-family="ui-monospace, monospace" font-size="10.5">• $4218 Joypad Orbit</text>
+            <text x="30" y="144" fill="var(--svg-text)" font-family="ui-monospace, monospace" font-size="10.5">• WRAM Wait Loop ($7E:0200)</text>
+            <text x="30" y="164" fill="var(--svg-text)" font-family="ui-monospace, monospace" font-size="10.5">• V-IRQ Line 208 Blank</text>
+            <text x="30" y="184" fill="var(--svg-text)" font-family="ui-monospace, monospace" font-size="10.5">• 2× 10 KB DMA → VRAM</text>
+            <text x="30" y="204" fill="var(--svg-text)" font-family="ui-monospace, monospace" font-size="10.5">• 256-Color CGRAM Upload</text>
+            <text x="30" y="226" fill="var(--svg-text-dim)" font-family="ui-monospace, monospace" font-size="9.5">RON=1 / RAN=1 handoff</text>
 
             <!-- LoROM -->
-            <rect x="292" y="48" width="186" height="94" rx="8" fill="#151a25" stroke="rgba(255,255,255,0.16)" />
-            <text x="306" y="70" fill="#eef1f6" font-family="ui-monospace, monospace" font-size="11" font-weight="700">256 KB LoROM</text>
-            <text x="306" y="88" fill="#98a2b3" font-family="ui-monospace, monospace" font-size="9.8">$00: 65C816 + HUD Font</text>
-            <text x="306" y="103" fill="#f2c14e" font-family="ui-monospace, monospace" font-size="9.8">$01: GSU-2 3DGS Engine</text>
-            <text x="306" y="118" fill="#98a2b3" font-family="ui-monospace, monospace" font-size="9.8">$41: SIN/INVZ/GAUSS LUT</text>
-            <text x="306" y="133" fill="#34d399" font-family="ui-monospace, monospace" font-size="9.8">$42..$43: SPLATS (59.9K)</text>
+            <rect x="292" y="48" width="186" height="94" rx="8" fill="var(--svg-panel)" stroke="var(--svg-border)" />
+            <text x="306" y="70" fill="var(--svg-text)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">256 KB LoROM</text>
+            <text x="306" y="88" fill="var(--svg-text-muted)" font-family="ui-monospace, monospace" font-size="9.8">$00: 65C816 + HUD Font</text>
+            <text x="306" y="103" fill="var(--gold)" font-family="ui-monospace, monospace" font-size="9.8">$01: GSU-2 3DGS Engine</text>
+            <text x="306" y="118" fill="var(--svg-text-muted)" font-family="ui-monospace, monospace" font-size="9.8">$41: SIN/INVZ/GAUSS LUT</text>
+            <text x="306" y="133" fill="var(--emerald)" font-family="ui-monospace, monospace" font-size="9.8">$42..$43: SPLATS (59.9K)</text>
 
             <!-- GSU-2 -->
-            <rect x="292" y="158" width="186" height="96" rx="8" fill="#1a1f2d" stroke="rgba(242,193,78,0.6)" stroke-width="1.4" />
-            <text x="306" y="180" fill="#f2c14e" font-family="ui-monospace, monospace" font-size="11" font-weight="700">SUPERFX GSU-2</text>
-            <text x="306" y="196" fill="#98a2b3" font-family="ui-monospace, monospace" font-size="9.8">21.47 MHz · 16-bit RISC</text>
-            <text x="306" y="213" fill="#eef1f6" font-family="ui-monospace, monospace" font-size="9.8">• 512 B I-Cache (3 blocks)</text>
-            <text x="306" y="228" fill="#eef1f6" font-family="ui-monospace, monospace" font-size="9.8">• FMULT · MULT+HIB · LOOP</text>
-            <text x="306" y="243" fill="#34d399" font-family="ui-monospace, monospace" font-size="9.8">• Hardware 8bpp PLOT</text>
+            <rect x="292" y="158" width="186" height="96" rx="8" fill="var(--svg-card)" stroke="var(--svg-gold-stroke-strong)" stroke-width="1.4" />
+            <text x="306" y="180" fill="var(--gold)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">SUPERFX GSU-2</text>
+            <text x="306" y="196" fill="var(--svg-text-muted)" font-family="ui-monospace, monospace" font-size="9.8">21.47 MHz · 16-bit RISC</text>
+            <text x="306" y="213" fill="var(--svg-text)" font-family="ui-monospace, monospace" font-size="9.8">• 512 B I-Cache (3 blocks)</text>
+            <text x="306" y="228" fill="var(--svg-text)" font-family="ui-monospace, monospace" font-size="9.8">• FMULT · MULT+HIB · LOOP</text>
+            <text x="306" y="243" fill="var(--emerald)" font-family="ui-monospace, monospace" font-size="9.8">• Hardware 8bpp PLOT</text>
 
             <!-- Cart SRAM -->
-            <rect x="506" y="48" width="188" height="206" rx="8" fill="#151a25" stroke="rgba(52,211,153,0.45)" stroke-width="1.3" />
-            <text x="520" y="72" fill="#34d399" font-family="ui-monospace, monospace" font-size="11" font-weight="700">64 KB CART SRAM</text>
-            <text x="520" y="88" fill="#98a2b3" font-family="ui-monospace, monospace" font-size="9.8">Bank $70:0000..$70:FFFF</text>
-            <line x1="520" y1="99" x2="680" y2="99" stroke="rgba(255,255,255,0.08)" />
-            <rect x="520" y="108" width="160" height="24" rx="4" fill="#0d111a" stroke="rgba(255,255,255,0.08)" />
-            <text x="528" y="124" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="9.5">$0000 Vars + Bayer4</text>
-            <rect x="520" y="138" width="160" height="24" rx="4" fill="#0d111a" stroke="rgba(139,128,249,0.3)" />
-            <text x="528" y="154" fill="#8b80f9" font-family="ui-monospace, monospace" font-size="9.5">$0200 256 Radix Heads</text>
-            <rect x="520" y="168" width="160" height="32" rx="4" fill="#0d111a" stroke="rgba(242,193,78,0.45)" />
-            <text x="528" y="182" fill="#f2c14e" font-family="ui-monospace, monospace" font-size="9.5">$0400 160×128 8bpp FB</text>
-            <text x="528" y="194" fill="#98a2b3" font-family="ui-monospace, monospace" font-size="8.8">SCBR=$01 (20,480 Bytes)</text>
-            <rect x="520" y="206" width="160" height="32" rx="4" fill="#0d111a" stroke="rgba(52,211,153,0.3)" />
-            <text x="528" y="220" fill="#34d399" font-family="ui-monospace, monospace" font-size="9.5">$5400 Projected Arena</text>
-            <text x="528" y="232" fill="#98a2b3" font-family="ui-monospace, monospace" font-size="8.8">Up to 2,048 × 8B Nodes</text>
+            <rect x="506" y="48" width="188" height="206" rx="8" fill="var(--svg-panel)" stroke="var(--svg-emerald-stroke)" stroke-width="1.3" />
+            <text x="520" y="72" fill="var(--emerald)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">64 KB CART SRAM</text>
+            <text x="520" y="88" fill="var(--svg-text-muted)" font-family="ui-monospace, monospace" font-size="9.8">Bank $70:0000..$70:FFFF</text>
+            <line x1="520" y1="99" x2="680" y2="99" stroke="var(--svg-border-soft)" />
+            <rect x="520" y="108" width="160" height="24" rx="4" fill="var(--svg-bg)" stroke="var(--svg-border-soft)" />
+            <text x="528" y="124" fill="var(--svg-text-sub)" font-family="ui-monospace, monospace" font-size="9.5">$0000 Vars + Bayer4</text>
+            <rect x="520" y="138" width="160" height="24" rx="4" fill="var(--svg-bg)" stroke="var(--svg-indigo-stroke-soft)" />
+            <text x="528" y="154" fill="var(--indigo)" font-family="ui-monospace, monospace" font-size="9.5">$0200 256 Radix Heads</text>
+            <rect x="520" y="168" width="160" height="32" rx="4" fill="var(--svg-bg)" stroke="var(--svg-gold-stroke)" />
+            <text x="528" y="182" fill="var(--gold)" font-family="ui-monospace, monospace" font-size="9.5">$0400 160×128 8bpp FB</text>
+            <text x="528" y="194" fill="var(--svg-text-muted)" font-family="ui-monospace, monospace" font-size="8.8">SCBR=$01 (20,480 Bytes)</text>
+            <rect x="520" y="206" width="160" height="32" rx="4" fill="var(--svg-bg)" stroke="var(--svg-emerald-stroke-soft)" />
+            <text x="528" y="220" fill="var(--emerald)" font-family="ui-monospace, monospace" font-size="9.5">$5400 Projected Arena</text>
+            <text x="528" y="232" fill="var(--svg-text-muted)" font-family="ui-monospace, monospace" font-size="8.8">Up to 2,048 × 8B Nodes</text>
 
             <!-- SNES PPU -->
-            <rect x="752" y="48" width="214" height="196" rx="10" fill="#151a25" stroke="rgba(255,255,255,0.18)" stroke-width="1.2" />
-            <text x="768" y="74" fill="#eef1f6" font-family="ui-monospace, monospace" font-size="11" font-weight="700">SNES PPU (MODE 3)</text>
-            <text x="768" y="91" fill="#98a2b3" font-family="ui-monospace, monospace" font-size="10">256×224 · 60 Hz NTSC</text>
-            <line x1="768" y1="103" x2="950" y2="103" stroke="rgba(255,255,255,0.08)" />
-            <text x="768" y="124" fill="#f2c14e" font-family="ui-monospace, monospace" font-size="10.2">BG1 · 8bpp 256-Color</text>
-            <text x="768" y="140" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="9.6">  Buf A $0000 / Buf B $3000</text>
-            <text x="768" y="156" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="9.6">  20×16 col-major tiles</text>
-            <text x="768" y="182" fill="#8b80f9" font-family="ui-monospace, monospace" font-size="10.2">BG2 · 4bpp HUD</text>
-            <text x="768" y="198" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="9.6">  Text overlay @ VRAM $6000</text>
-            <text x="768" y="214" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="9.6">  Double-buffered flip</text>
-            <text x="768" y="232" fill="#34d399" font-family="ui-monospace, monospace" font-size="9.5">CGRAM: 256 × BGR555</text>
+            <rect x="752" y="48" width="214" height="196" rx="10" fill="var(--svg-panel)" stroke="var(--svg-border)" stroke-width="1.2" />
+            <text x="768" y="74" fill="var(--svg-text)" font-family="ui-monospace, monospace" font-size="11" font-weight="700">SNES PPU (MODE 3)</text>
+            <text x="768" y="91" fill="var(--svg-text-muted)" font-family="ui-monospace, monospace" font-size="10">256×224 · 60 Hz NTSC</text>
+            <line x1="768" y1="103" x2="950" y2="103" stroke="var(--svg-border-soft)" />
+            <text x="768" y="124" fill="var(--gold)" font-family="ui-monospace, monospace" font-size="10.2">BG1 · 8bpp 256-Color</text>
+            <text x="768" y="140" fill="var(--svg-text-sub)" font-family="ui-monospace, monospace" font-size="9.6">  Buf A $0000 / Buf B $3000</text>
+            <text x="768" y="156" fill="var(--svg-text-sub)" font-family="ui-monospace, monospace" font-size="9.6">  20×16 col-major tiles</text>
+            <text x="768" y="182" fill="var(--indigo)" font-family="ui-monospace, monospace" font-size="10.2">BG2 · 4bpp HUD</text>
+            <text x="768" y="198" fill="var(--svg-text-sub)" font-family="ui-monospace, monospace" font-size="9.6">  Text overlay @ VRAM $6000</text>
+            <text x="768" y="214" fill="var(--svg-text-sub)" font-family="ui-monospace, monospace" font-size="9.6">  Double-buffered flip</text>
+            <text x="768" y="232" fill="var(--emerald)" font-family="ui-monospace, monospace" font-size="9.5">CGRAM: 256 × BGR555</text>
 
             <!-- Connectors -->
-            <path d="M226 196 L288 196" stroke="#8b80f9" stroke-width="1.8" marker-end="url(#arr-ind)" />
-            <text x="256" y="189" text-anchor="middle" fill="#8b80f9" font-family="ui-monospace, monospace" font-size="8.8">GO</text>
-            <path d="M385 142 L385 154" stroke="#f2c14e" stroke-width="1.8" marker-end="url(#arr-gold)" />
-            <path d="M478 206 L502 206" stroke="#f2c14e" stroke-width="1.8" marker-end="url(#arr-gold)" marker-start="url(#arr-gold)" />
-            <path d="M694 176 L748 176" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr-em)" />
-            <text x="721" y="168" text-anchor="middle" fill="#34d399" font-family="ui-monospace, monospace" font-size="8.8">DMA</text>
-            <text x="721" y="190" text-anchor="middle" fill="#98a2b3" font-family="ui-monospace, monospace" font-size="8.2">20 KB</text>
-            <path d="M226 108 L254 108 L254 11 L600 11 L600 45" fill="none" stroke="#8b80f9" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#arr-ind)" />
-            <text x="425" y="9" text-anchor="middle" fill="#98a2b3" font-family="ui-monospace, monospace" font-size="8.6">yaw / pitch / cam_dist / rmode → $70:0000</text>
+            <path d="M226 196 L288 196" stroke="var(--indigo)" stroke-width="1.8" marker-end="url(#arr-ind)" />
+            <text x="256" y="189" text-anchor="middle" fill="var(--indigo)" font-family="ui-monospace, monospace" font-size="8.8">GO</text>
+            <path d="M385 142 L385 154" stroke="var(--gold)" stroke-width="1.8" marker-end="url(#arr-gold)" />
+            <path d="M478 206 L502 206" stroke="var(--gold)" stroke-width="1.8" marker-end="url(#arr-gold)" marker-start="url(#arr-gold)" />
+            <path d="M694 176 L748 176" stroke="var(--emerald)" stroke-width="1.8" marker-end="url(#arr-em)" />
+            <text x="721" y="168" text-anchor="middle" fill="var(--emerald)" font-family="ui-monospace, monospace" font-size="8.8">DMA</text>
+            <text x="721" y="190" text-anchor="middle" fill="var(--svg-text-muted)" font-family="ui-monospace, monospace" font-size="8.2">20 KB</text>
+            <path d="M226 108 L254 108 L254 11 L600 11 L600 45" fill="none" stroke="var(--indigo)" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#arr-ind)" />
+            <text x="425" y="9" text-anchor="middle" fill="var(--svg-text-muted)" font-family="ui-monospace, monospace" font-size="8.6">yaw / pitch / cam_dist / rmode → $70:0000</text>
           </svg>
         </div>
 
@@ -983,6 +1002,41 @@
     </div>
   </footer>
 
+  <script>
+    (function () {
+      var btn = document.getElementById('theme-toggle');
+      var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+      function syncLabel(theme) {
+        if (!btn) return;
+        btn.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+        btn.setAttribute('aria-pressed', theme === 'light' ? 'true' : 'false');
+      }
+      function applyTheme(theme, persist) {
+        document.documentElement.dataset.theme = theme;
+        if (persist) {
+          try { localStorage.setItem('anach-theme', theme); } catch (e) {}
+        }
+        syncLabel(theme);
+        window.dispatchEvent(new CustomEvent('anach-theme-change', { detail: { theme: theme } }));
+      }
+      syncLabel(document.documentElement.dataset.theme || 'dark');
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var current = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+          applyTheme(current === 'dark' ? 'light' : 'dark', true);
+        });
+      }
+      if (mq && mq.addEventListener) {
+        mq.addEventListener('change', function (e) {
+          var stored = null;
+          try { stored = localStorage.getItem('anach-theme'); } catch (err) {}
+          if (stored !== 'light' && stored !== 'dark') {
+            applyTheme(e.matches ? 'dark' : 'light', false);
+          }
+        });
+      }
+    })();
+  </script>
   <script type="module" src="./web/app.js"></script>
 </body>
 </html>
