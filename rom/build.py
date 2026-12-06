@@ -145,6 +145,178 @@ def build_light_remap_blob(packed_splats: bytes) -> bytes:
     return bytes(out)
 
 
+def _bgr555_to_rgb888(c: int) -> tuple[int, int, int]:
+    r5 = c & 31
+    g5 = (c >> 5) & 31
+    b5 = (c >> 10) & 31
+    return (r5 << 3) | (r5 >> 2), (g5 << 3) | (g5 >> 2), (b5 << 3) | (b5 >> 2)
+
+
+def _reduce_palette_126(pal: tuple[int, ...], splat_colors: list[int]) -> list[int]:
+    """Pure-integer weighted median-cut + 3-pass Lloyd refinement (exact VFX_SPEC.md §2b)."""
+    counts = [0] * 256
+    for c in splat_colors:
+        if c >= 4:
+            counts[c] += 1
+    items = []
+    for c in range(4, 256):
+        r, g, b = _bgr555_to_rgb888(pal[c] & 0x7FFF)
+        items.append((c, r, g, b, counts[c] * 16 + 1))
+
+    boxes = [items]
+    while len(boxes) < 126:
+        best_bi = -1
+        best_score = -1
+        best_ch = 2
+        for bi, box in enumerate(boxes):
+            if len(box) < 2:
+                continue
+            rmin = rmax = box[0][1]
+            gmin = gmax = box[0][2]
+            bmin = bmax = box[0][3]
+            tot_w = 0
+            for _, r, g, b, w in box:
+                if r < rmin: rmin = r
+                if r > rmax: rmax = r
+                if g < gmin: gmin = g
+                if g > gmax: gmax = g
+                if b < bmin: bmin = b
+                if b > bmax: bmax = b
+                tot_w += w
+            sr = 2 * (rmax - rmin)
+            sg = 4 * (gmax - gmin)
+            sb = 3 * (bmax - bmin)
+            if sg >= sr and sg >= sb:
+                ch, span = 2, sg
+            elif sb >= sr:
+                ch, span = 3, sb
+            else:
+                ch, span = 1, sr
+            score = span * tot_w
+            if score > best_score:
+                best_score = score
+                best_bi = bi
+                best_ch = ch
+        if best_bi < 0:
+            break
+        box = boxes.pop(best_bi)
+        box.sort(key=lambda x: (x[best_ch], x[0]))
+        tot_w = sum(x[4] for x in box)
+        half_w = tot_w >> 1
+        acc = 0
+        split = 1
+        for i, x in enumerate(box):
+            acc += x[4]
+            if acc >= half_w and i + 1 < len(box):
+                split = i + 1
+                break
+        boxes.append(box[:split])
+        boxes.append(box[split:])
+
+    centroids = []
+    for box in boxes:
+        tw = sum(x[4] for x in box)
+        r5 = (sum(((x[1] >> 3) * x[4]) for x in box) + (tw >> 1)) // tw
+        g5 = (sum(((x[2] >> 3) * x[4]) for x in box) + (tw >> 1)) // tw
+        b5 = (sum(((x[3] >> 3) * x[4]) for x in box) + (tw >> 1)) // tw
+        centroids.append((b5 << 10) | (g5 << 5) | r5)
+    while len(centroids) < 126:
+        centroids.append(pal[4] & 0x7FFF)
+
+    for _ in range(3):
+        c_rgbs = [_bgr555_to_rgb888(c) for c in centroids]
+        sum_r = [0] * 126
+        sum_g = [0] * 126
+        sum_b = [0] * 126
+        sum_w = [0] * 126
+        for _, r, g, b, w in items:
+            best_k = 0
+            best_d = 1 << 60
+            for k in range(126):
+                cr, cg, cb = c_rgbs[k]
+                dr = cr - r
+                dg = cg - g
+                db = cb - b
+                d = 2 * dr * dr + 4 * dg * dg + 3 * db * db
+                if d < best_d:
+                    best_d = d
+                    best_k = k
+            sum_r[best_k] += (r >> 3) * w
+            sum_g[best_k] += (g >> 3) * w
+            sum_b[best_k] += (b >> 3) * w
+            sum_w[best_k] += w
+        for k in range(126):
+            tw = sum_w[k]
+            if tw > 0:
+                r5 = (sum_r[k] + (tw >> 1)) // tw
+                g5 = (sum_g[k] + (tw >> 1)) // tw
+                b5 = (sum_b[k] + (tw >> 1)) // tw
+                centroids[k] = (b5 << 10) | (g5 << 5) | r5
+    return centroids
+
+
+def build_morph_blob(packed_splats: bytes) -> bytes:
+    """Build Bank $41:$6000..$6FFF (4,096 B) Dual-Palette Morph tables:
+      +$0000..$07FF (2,048 B): PAL_MORPH[4][256]     (uint16 LE BGR555: 0..3 HUD, 4..129 A, 130..255 B)
+      +$0800..$0BFF (1,024 B): MORPH_REMAP_A[4][256] (uint8: A color -> 4..129)
+      +$0C00..$0FFF (1,024 B): MORPH_REMAP_B[4][256] (uint8: B color -> 130..255)
+    """
+    _, _, n_scenes, _, _, _, _ = struct.unpack_from("<4sHHHHHH", packed_splats, 0)
+    assert n_scenes <= 4, f"Too many scenes ({n_scenes}) for 4KB MORPH slot"
+
+    pals = []
+    halves = []
+    for s in range(n_scenes):
+        _, n_spl, _, pal_off, spl_off, _ = struct.unpack_from("<16sHHIII", packed_splats, 16 + s * 32)
+        pal = struct.unpack_from("<256H", packed_splats, pal_off)
+        cols = [packed_splats[spl_off + j * 12 + 8] for j in range(n_spl)]
+        pals.append(pal)
+        halves.append(_reduce_palette_126(pal, cols))
+
+    pal_morph_blob = bytearray(4 * 512)
+    remap_a_blob = bytearray(4 * 256)
+    remap_b_blob = bytearray(4 * 256)
+
+    for s in range(n_scenes):
+        nb = (s + 1) % n_scenes
+        pal_a, pal_b = pals[s], pals[nb]
+        half_a, half_b = halves[s], halves[nb]
+        pal_m = [pal_a[c] & 0x7FFF for c in range(4)] + half_a + half_b
+        struct.pack_into("<256H", pal_morph_blob, s * 512, *pal_m)
+
+        half_a_rgb = [_bgr555_to_rgb888(c) for c in half_a]
+        half_b_rgb = [_bgr555_to_rgb888(c) for c in half_b]
+        ra_off = s * 256
+        rb_off = s * 256
+        for c in range(4):
+            remap_a_blob[ra_off + c] = c
+            remap_b_blob[rb_off + c] = c
+        for c in range(4, 256):
+            ra, ga, ba = _bgr555_to_rgb888(pal_a[c] & 0x7FFF)
+            best_ka, best_da = 0, 1 << 60
+            for k in range(126):
+                cr, cg, cb = half_a_rgb[k]
+                dr, dg, db = cr - ra, cg - ga, cb - ba
+                d = 2 * dr * dr + 4 * dg * dg + 3 * db * db
+                if d < best_da:
+                    best_da, best_ka = d, k
+            remap_a_blob[ra_off + c] = 4 + best_ka
+
+            rb, gb, bb = _bgr555_to_rgb888(pal_b[c] & 0x7FFF)
+            best_kb, best_db = 0, 1 << 60
+            for k in range(126):
+                cr, cg, cb = half_b_rgb[k]
+                dr, dg, db = cr - rb, cg - gb, cb - bb
+                d = 2 * dr * dr + 4 * dg * dg + 3 * db * db
+                if d < best_db:
+                    best_db, best_kb = d, k
+            remap_b_blob[rb_off + c] = 130 + best_kb
+
+    blob = bytes(pal_morph_blob) + bytes(remap_a_blob) + bytes(remap_b_blob)
+    assert len(blob) == 4096
+    return blob
+
+
 def build_rom(splats_path: str, out_sfc: str, scene_filter: str | None = None) -> None:
     os.makedirs(OUT_DIR, exist_ok=True)
 
@@ -211,6 +383,10 @@ def build_rom(splats_path: str, out_sfc: str, scene_filter: str | None = None) -
     assert len(light_remap_blob) <= 4096
     rom[0x12000 : 0x12000 + len(light_remap_blob)] = light_remap_blob
     print(f"  Embedded LIGHT_REMAP: {len(light_remap_blob)} bytes at $41:2000 (file 0x12000)")
+    morph_blob = build_morph_blob(packed_splats)
+    assert len(morph_blob) == 4096
+    rom[0x16000 : 0x16000 + len(morph_blob)] = morph_blob
+    print(f"  Embedded PAL_MORPH + MORPH_REMAP_A/B: {len(morph_blob)} bytes at $41:6000 (file 0x16000)")
     rom[0x20000 : 0x20000 + len(packed_splats)] = packed_splats
 
     # 5. Compute and patch valid SNES LoROM header checksum & complement ($7FDC..$7FDF)

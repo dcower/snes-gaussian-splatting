@@ -154,6 +154,13 @@ function activePaletteBundle(sceneIdxOverride = null) {
   const sc = state.splatsFile.scenes[idx] || currentScene();
   if (!sc) return null;
   const tintKey = activeTintKey();
+  if (state.vfxMode === 6 && sc.morphData) {
+    return (sc.morphData.tintedPalettes && sc.morphData.tintedPalettes[tintKey]) || {
+      palette555: sc.morphData.palette555,
+      paletteRgb: sc.morphData.paletteRgb,
+      paletteRgba: sc.morphData.paletteRgba,
+    };
+  }
   return (sc.tintedPalettes && sc.tintedPalettes[tintKey]) || {
     palette555: sc.palette555,
     paletteRgb: sc.paletteRgb,
@@ -204,11 +211,12 @@ function syncFxTuneUI(liveLightPhase = null, liveCutY = null) {
 }
 
 function setVfxMode(modeIdx) {
+  const prevVfx = state.vfxMode;
   const len = VFX_MODES.length;
   state.vfxMode = ((modeIdx % len) + len) % len;
   state.vfxPhaseFloat = 0;
   state.vfxAuto = true;
-  if (state.vfxMode !== 6 && state.activePaletteSceneIdx !== state.sceneIdx) {
+  if (prevVfx === 6 || state.vfxMode === 6 || state.activePaletteSceneIdx !== state.sceneIdx) {
     state.activePaletteSceneIdx = state.sceneIdx;
     buildCgramGrid();
   }
@@ -415,6 +423,7 @@ function inspectCgramSwatch(idx) {
   else if (idx === 1) role = "HUD White";
   else if (idx === 2) role = "HUD Gold";
   else if (idx === 3) role = "HUD Gray";
+  else if (state.vfxMode === 6) role = idx < 130 ? "Morph A" : "Morph B";
 
   el.cgramPreview.style.background = hex;
   el.cgramReadout.innerHTML = `

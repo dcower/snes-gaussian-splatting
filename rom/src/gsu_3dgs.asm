@@ -95,6 +95,8 @@
 !V_G_RIGHT   = $00B4    ; gauss row offset for Zone 3 right dither
 !V_SOLID_W   = $00BA    ; solid core pixel count (2*k - 1 >= 3)
 !V_END_BKT   = $00BE    ; min_z * 2 stop bound for bucket walk
+!V_MORPH_RA  = $00C0    ; MORPH_REMAP_A[scene] addr in Bank $41 ($6800 + scene<<8)
+!V_MORPH_RB  = $00C2    ; MORPH_REMAP_B[scene] addr in Bank $41 ($6C00 + scene<<8)
 
 !BUCKET_HEAD = $0200    ; 256 x u16 ($0200..$03FF)
 !FB_BASE     = $0400    ; SCBR=$01: 160x128 8bpp = 20,480B ($0400..$53FF)
@@ -112,6 +114,8 @@
 !THRESH_LUT  = $3000    ; 65 x 32B pre-divided THRESH_BAYER_DUP (byte 7 = s_band)
 !R_META_OFF  = $3820    ; 16 x 4B: (gauss_off:u16, row_id_off:u16) for r=1..15
 !SPAN_PACKED = $4000    ; 22 x 256B: (k << 4) | nz_pad per (s_band=0..21, row_id)
+!MORPH_REMAP_A = $6800  ; 4 x 256B Scene A -> PAL_MORPH[4..129]
+!MORPH_REMAP_B = $6C00  ; 4 x 256B Scene B -> PAL_MORPH[130..255]
 
 ; ============================================================================
 ; CACHE BLOCK 0 ($01:8000 .. <= $01:81FF): Init, Clear FB/Buckets, Camera R, Dispatch
@@ -1199,18 +1203,32 @@ GsuVfxMorph:
     iwt r0, #32767 : sub r3 : lsr
     sms (!V_FX_P0), r0      ; t_q15
 
-    ; u = t_q15 >> 7 = (t_q15 << 1) >> 8
-    add r0 : hib
-    sms (!V_FX_P1), r0      ; u (0..255)
+    ; blend_u = clamp(fmult_rol(t_q15 - 4096, 342), 0, 256)
+    iwt r1, #4096
+    sub r1
+    bpl .m_bu_pos : nop
+    ibt r0, #0
+    bra .m_bu_set : nop
+.m_bu_pos:
+    iwt r1, #24576
+    cmp r1 : blt .m_bu_mid : nop
+    iwt r0, #256
+    bra .m_bu_set : nop
+.m_bu_mid:
+    iwt r6, #342
+    fmult : rol
+.m_bu_set:
+    sms (!V_FX_P3), r0      ; blend_u in [0..256]
 
-    ; use_b = 1 if u >= 128 else 0
-    move r3, r0
-    ibt r4, #0
-    iwt r1, #128
-    from r3 : cmp r1 : blt .m_nob : nop
-    ibt r4, #1
-.m_nob:
-    sms (!V_FX_P3), r4      ; use_b
+    ; Init staggered threshold = 0 & MORPH_REMAP_A/B bases for cur scene
+    ibt r0, #0
+    sms (!V_FX_P1), r0      ; thresh = (i * 73) & 255
+    lms r0, (!V_SCENE_IDX)
+    lob : swap              ; scene_idx << 8
+    iwt r1, #!MORPH_REMAP_A
+    add r1 : sms (!V_MORPH_RA), r0
+    iwt r1, #$0400
+    add r1 : sms (!V_MORPH_RB), r0
 
     ; N_M = max(N_A, N_B)
     lms r0, (!V_NSPLATS)
@@ -1274,10 +1292,31 @@ GsuVfxMorph:
     lms r6, (!V_FX_P4)
     from r10 : fmult : from r10 : sub r0 : move r10, r0
 
-    ; Pick Scene B col_op if use_b != 0 (natural scene colors, zero flash!)
-    lms r0, (!V_FX_P3)
-    moves r0, r0 : beq .m_emit : nop
-    move r11, r4
+    ; Per-splat staggered dual-palette crossfade: thresh = (i * 73) & 255
+    ; Both Scene A (4..129) and Scene B (130..255) colors coexist in PAL_MORPH!
+    lms r0, (!V_FX_P1)
+    move r5, r0             ; R5 = cur thresh (0..255)
+    ibt r3, #73 : add r3 : lob
+    sms (!V_FX_P1), r0      ; next thresh = (thresh + 73) & 255
+
+    lms r3, (!V_FX_P3)      ; R3 = blend_u (0..256)
+    from r5 : cmp r3 : blt .m_pick_b : nop
+    lms r1, (!V_MORPH_RA)
+    bra .m_remap : nop
+.m_pick_b:
+    move r11, r4            ; Scene B col_op
+    lms r1, (!V_MORPH_RB)
+.m_remap:
+    ibt r0, #!LUT_BANK
+    romb
+    from r11 : to r3 : lob  ; raw color_idx
+    from r1 : to r14 : add r3
+    getb                    ; remapped color_idx in PAL_MORPH!
+    move r3, r0
+    iwt r1, #$FF00
+    from r11 : and r1
+    or r3
+    move r11, r0
 
 .m_emit:
     lms r2, (!V_VFX_PTR)

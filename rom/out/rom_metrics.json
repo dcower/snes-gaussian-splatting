@@ -5,17 +5,17 @@
     "sram_kb": 64,
     "map_mode": "0x20",
     "cart_type": "0x15",
-    "checksum": "0x2BF9",
-    "complement": "0xD406",
+    "checksum": "0xEB99",
+    "complement": "0x1466",
     "checksum_valid": true,
     "gsu2_opcodes": {
       "CACHE (0x02)": 20,
-      "FMULT (0x9F)": 56,
+      "FMULT (0x9F)": 57,
       "PLOT (0x4C)": 18,
       "COLOR (0x4E)": 7,
-      "HIB (0xC0)": 35,
+      "HIB (0xC0)": 34,
       "LOOP (0x3C)": 7,
-      "STOP (0x00)": 2269
+      "STOP (0x00)": 2197
     },
     "icache_blocks_bytes": {
       "block0_init_cam": 372,
@@ -26,7 +26,7 @@
       "block5_vfx_wobble": 199,
       "block6_vfx_shatter": 218,
       "block7_vfx_slice": 174,
-      "block8_vfx_morph": 345,
+      "block8_vfx_morph": 423,
       "block9_transform_sram": 431,
       "block10_finalize_pts": 283
     }
@@ -220,7 +220,7 @@
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
-      "active_pal_scene": 2,
+      "active_pal_mode": "scene_2",
       "matched_phase": 92,
       "vblanks": 393,
       "gsu_frames": 47,
@@ -244,7 +244,7 @@
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
-      "active_pal_scene": 2,
+      "active_pal_mode": "scene_2",
       "matched_phase": 80
     },
     "vfx_2_twist_snes9x": {
@@ -254,7 +254,7 @@
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
-      "active_pal_scene": 2,
+      "active_pal_mode": "scene_2",
       "matched_phase": 88,
       "vblanks": 440,
       "gsu_frames": 52,
@@ -278,7 +278,7 @@
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
-      "active_pal_scene": 2,
+      "active_pal_mode": "scene_2",
       "matched_phase": 80
     },
     "vfx_3_wobble_snes9x": {
@@ -288,7 +288,7 @@
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
-      "active_pal_scene": 1,
+      "active_pal_mode": "scene_1",
       "matched_phase": 92,
       "vblanks": 426,
       "gsu_frames": 56,
@@ -312,7 +312,7 @@
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
-      "active_pal_scene": 1,
+      "active_pal_mode": "scene_1",
       "matched_phase": 68
     },
     "vfx_4_shatter_snes9x": {
@@ -322,7 +322,7 @@
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
-      "active_pal_scene": 0,
+      "active_pal_mode": "scene_0",
       "matched_phase": 144,
       "vblanks": 487,
       "gsu_frames": 64,
@@ -346,7 +346,7 @@
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
-      "active_pal_scene": 0,
+      "active_pal_mode": "scene_0",
       "matched_phase": 132
     },
     "vfx_5_slice_snes9x": {
@@ -356,7 +356,7 @@
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
-      "active_pal_scene": 2,
+      "active_pal_mode": "scene_2",
       "matched_phase": 176,
       "vblanks": 571,
       "gsu_frames": 91,
@@ -380,21 +380,23 @@
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
-      "active_pal_scene": 2,
+      "active_pal_mode": "scene_2",
       "matched_phase": 156
     },
     "vfx_6_morph_a_snes9x": {
-      "mae_rgb888": 0.039957682291666664,
+      "mae_rgb888": 0.038623046875,
       "max_abs_diff": 2,
-      "exact_rgb888_px": 18564,
+      "exact_rgb888_px": 18739,
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
-      "active_pal_scene": 1,
-      "matched_phase": 96,
-      "vblanks": 491,
-      "gsu_frames": 64,
-      "last_frame_vbl": 7,
+      "active_pal_mode": "morph_0",
+      "morph_a_px": 464,
+      "morph_b_px": 2071,
+      "matched_phase": 84,
+      "vblanks": 476,
+      "gsu_frames": 62,
+      "last_frame_vbl": 6,
       "yaw": 0,
       "pitch": 0,
       "scene": 0,
@@ -403,9 +405,9 @@
       "auto_orbit": 0,
       "render_mode": 0,
       "vfx_mode": 6,
-      "vfx_phase": 96,
+      "vfx_phase": 84,
       "measured_fps": 7.83,
-      "vblanks_per_frame": 7.67
+      "vblanks_per_frame": 7.68
     },
     "vfx_6_morph_a_bsnes": {
       "mae_rgb888": 0.0,
@@ -414,21 +416,25 @@
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
-      "active_pal_scene": 1,
-      "matched_phase": 88
+      "active_pal_mode": "morph_0",
+      "morph_a_px": 686,
+      "morph_b_px": 1689,
+      "matched_phase": 76
     },
     "vfx_6_morph_b_snes9x": {
-      "mae_rgb888": 0.0326171875,
+      "mae_rgb888": 0.04513346354166667,
       "max_abs_diff": 2,
-      "exact_rgb888_px": 18867,
+      "exact_rgb888_px": 18388,
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
-      "active_pal_scene": 0,
-      "matched_phase": 192,
-      "vblanks": 671,
-      "gsu_frames": 88,
-      "last_frame_vbl": 5,
+      "active_pal_mode": "morph_0",
+      "morph_a_px": 0,
+      "morph_b_px": 3231,
+      "matched_phase": 140,
+      "vblanks": 591,
+      "gsu_frames": 75,
+      "last_frame_vbl": 9,
       "yaw": 0,
       "pitch": 0,
       "scene": 0,
@@ -437,9 +443,9 @@
       "auto_orbit": 0,
       "render_mode": 0,
       "vfx_mode": 6,
-      "vfx_phase": 192,
-      "measured_fps": 7.88,
-      "vblanks_per_frame": 7.62
+      "vfx_phase": 140,
+      "measured_fps": 7.63,
+      "vblanks_per_frame": 7.88
     },
     "vfx_6_morph_b_bsnes": {
       "mae_rgb888": 0.0,
@@ -448,8 +454,10 @@
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
-      "active_pal_scene": 1,
-      "matched_phase": 160
+      "active_pal_mode": "morph_0",
+      "morph_a_px": 0,
+      "morph_b_px": 3349,
+      "matched_phase": 124
     }
   }
 }

@@ -404,20 +404,17 @@ MainLoop:
     and #$00FF
     sta !VFX_PHASE
 .no_vfx_adv:
-    ; Compute desired display palette scene (MORPH switches to Scene B for 65 <= phase <= 191)
-    lda !TEL_SCENE
-    sta !WANT_PAL_SC
+    ; Compute desired display palette ID (0..3 = scene pal; 4..7 = PAL_MORPH[scene]!)
     lda !VFX_MODE
     cmp #$0006
-    bne .pal_sc_ok
-    lda !VFX_PHASE
-    cmp.w #65
-    bcc .pal_sc_ok
-    cmp.w #192
-    bcs .pal_sc_ok
-    lda !NEXT_SCENE
-    sta !WANT_PAL_SC
+    bne .pal_sc_norm
+    lda !TEL_SCENE
+    ora #$0004               ; Zero-swap dual-palette PAL_MORPH[scene] for entire morph!
+    bra .pal_sc_ok
+.pal_sc_norm:
+    lda !TEL_SCENE
 .pal_sc_ok:
+    sta !WANT_PAL_SC
 
     ; 3. Record start VBlank & launch SuperFX GSU-2 for next frame!
     rep #$20
@@ -706,17 +703,20 @@ DmaFramebufferAndSwap:
     cmp !CUR_PAL_SC
     beq .no_palswap
     sta !CUR_PAL_SC
-    cmp !TEL_SCENE
-    beq .use_pal_a
-    lda !NEXT_PALOFF
-    sta !ACT_PALOFF
-    lda !NEXT_PALBANK
-    sta !ACT_PALBANK
-    bra .do_palswap
-.use_pal_a:
+    bit #$0004
+    bne .use_pal_morph
     lda !CUR_PALOFF
     sta !ACT_PALOFF
     lda !CUR_PALBANK
+    sta !ACT_PALBANK
+    bra .do_palswap
+.use_pal_morph:
+    and #$0003
+    xba                      ; scene_idx * 256
+    asl a                    ; scene_idx * 512
+    clc : adc #$6000         ; $41:6000 + scene_idx * 512 = PAL_MORPH[scene_idx]
+    sta !ACT_PALOFF
+    lda #$0041               ; Bank $41
     sta !ACT_PALBANK
 .do_palswap:
     ; DMA 512 bytes of active palette -> CGRAM $00 & rebuild WRAM HDMA restore tables!

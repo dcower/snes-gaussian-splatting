@@ -192,6 +192,180 @@ def build_light_remap(palette: Sequence[int]) -> bytes:
     return bytes(bands[0]) + bytes(bands[1]) + bytes(bands[2])
 
 
+def reduce_palette_126(palette: Sequence[int], splat_colors: Sequence[int]) -> List[int]:
+    """Deterministic pure-integer weighted median-cut + 3-pass Lloyd refinement
+    reducing a scene's 252 splat palette entries (4..255) to 126 representative
+    SNES BGR555 colors. Zero floating point, lowest-index tie-breaking."""
+    assert len(palette) == 256
+    counts = [0] * 256
+    for c in splat_colors:
+        ci = int(c) & 255
+        if ci >= 4:
+            counts[ci] += 1
+
+    items: List[Tuple[int, int, int, int, int]] = []
+    for c in range(4, 256):
+        bgr = int(palette[c]) & 0x7FFF
+        r, g, b = bgr555_to_rgb888(bgr)
+        w = counts[c] * 16 + 1
+        items.append((c, r, g, b, w))
+
+    boxes: List[List[Tuple[int, int, int, int, int]]] = [items]
+    while len(boxes) < 126:
+        best_bi = -1
+        best_score = -1
+        best_ch = 2
+        for bi, box in enumerate(boxes):
+            if len(box) < 2:
+                continue
+            rmin = rmax = box[0][1]
+            gmin = gmax = box[0][2]
+            bmin = bmax = box[0][3]
+            tot_w = 0
+            for _, r, g, b, w in box:
+                if r < rmin:
+                    rmin = r
+                if r > rmax:
+                    rmax = r
+                if g < gmin:
+                    gmin = g
+                if g > gmax:
+                    gmax = g
+                if b < bmin:
+                    bmin = b
+                if b > bmax:
+                    bmax = b
+                tot_w += w
+            sr = 2 * (rmax - rmin)
+            sg = 4 * (gmax - gmin)
+            sb = 3 * (bmax - bmin)
+            if sg >= sr and sg >= sb:
+                ch, span = 2, sg
+            elif sb >= sr:
+                ch, span = 3, sb
+            else:
+                ch, span = 1, sr
+            score = span * tot_w
+            if score > best_score:
+                best_score = score
+                best_bi = bi
+                best_ch = ch
+        if best_bi < 0:
+            break
+        box = boxes.pop(best_bi)
+        box.sort(key=lambda x: (x[best_ch], x[0]))
+        tot_w = sum(x[4] for x in box)
+        half_w = tot_w >> 1
+        acc = 0
+        split = 1
+        for i, x in enumerate(box):
+            acc += x[4]
+            if acc >= half_w and i + 1 < len(box):
+                split = i + 1
+                break
+        boxes.append(box[:split])
+        boxes.append(box[split:])
+
+    centroids: List[int] = []
+    for box in boxes:
+        tw = sum(x[4] for x in box)
+        r5 = (sum(((x[1] >> 3) * x[4]) for x in box) + (tw >> 1)) // tw
+        g5 = (sum(((x[2] >> 3) * x[4]) for x in box) + (tw >> 1)) // tw
+        b5 = (sum(((x[3] >> 3) * x[4]) for x in box) + (tw >> 1)) // tw
+        centroids.append((b5 << 10) | (g5 << 5) | r5)
+    while len(centroids) < 126:
+        centroids.append(int(palette[4]) & 0x7FFF)
+
+    for _ in range(3):
+        c_rgbs = [bgr555_to_rgb888(c) for c in centroids]
+        sum_r = [0] * 126
+        sum_g = [0] * 126
+        sum_b = [0] * 126
+        sum_w = [0] * 126
+        for _, r, g, b, w in items:
+            best_k = 0
+            best_d = 1 << 60
+            for k in range(126):
+                cr, cg, cb = c_rgbs[k]
+                dr = cr - r
+                dg = cg - g
+                db = cb - b
+                d = 2 * dr * dr + 4 * dg * dg + 3 * db * db
+                if d < best_d:
+                    best_d = d
+                    best_k = k
+            sum_r[best_k] += (r >> 3) * w
+            sum_g[best_k] += (g >> 3) * w
+            sum_b[best_k] += (b >> 3) * w
+            sum_w[best_k] += w
+        for k in range(126):
+            tw = sum_w[k]
+            if tw > 0:
+                r5 = (sum_r[k] + (tw >> 1)) // tw
+                g5 = (sum_g[k] + (tw >> 1)) // tw
+                b5 = (sum_b[k] + (tw >> 1)) // tw
+                centroids[k] = (b5 << 10) | (g5 << 5) | r5
+
+    return centroids
+
+
+def build_morph_tables(
+    pal_a: Sequence[int],
+    colors_a: Sequence[int],
+    pal_b: Sequence[int],
+    colors_b: Sequence[int],
+) -> Tuple[List[int], bytes, bytes]:
+    """Build deterministic Dual-Palette Morph tables for transition A -> B:
+      - pal_morph[256]: 0..3 HUD (from A), 4..129 Scene A 126 colors, 130..255 Scene B 126 colors
+      - remap_a[256]: maps Scene A color index c -> closest index in 4..129 (c < 4 unchanged)
+      - remap_b[256]: maps Scene B color index c -> closest index in 130..255 (c < 4 unchanged)
+    """
+    half_a = reduce_palette_126(pal_a, colors_a)
+    half_b = reduce_palette_126(pal_b, colors_b)
+    pal_morph = [int(pal_a[c]) & 0x7FFF for c in range(4)] + half_a + half_b
+    assert len(pal_morph) == 256
+
+    half_a_rgb = [bgr555_to_rgb888(c) for c in half_a]
+    half_b_rgb = [bgr555_to_rgb888(c) for c in half_b]
+
+    remap_a = bytearray(256)
+    remap_b = bytearray(256)
+    for c in range(4):
+        remap_a[c] = c
+        remap_b[c] = c
+
+    for c in range(4, 256):
+        ra, ga, ba = bgr555_to_rgb888(int(pal_a[c]) & 0x7FFF)
+        best_ka = 0
+        best_da = 1 << 60
+        for k in range(126):
+            cr, cg, cb = half_a_rgb[k]
+            dr = cr - ra
+            dg = cg - ga
+            db = cb - ba
+            d = 2 * dr * dr + 4 * dg * dg + 3 * db * db
+            if d < best_da:
+                best_da = d
+                best_ka = k
+        remap_a[c] = 4 + best_ka
+
+        rb, gb, bb = bgr555_to_rgb888(int(pal_b[c]) & 0x7FFF)
+        best_kb = 0
+        best_db = 1 << 60
+        for k in range(126):
+            cr, cg, cb = half_b_rgb[k]
+            dr = cr - rb
+            dg = cg - gb
+            db = cb - bb
+            d = 2 * dr * dr + 4 * dg * dg + 3 * db * db
+            if d < best_db:
+                best_db = d
+                best_kb = k
+        remap_b[c] = 130 + best_kb
+
+    return pal_morph, bytes(remap_a), bytes(remap_b)
+
+
 def enrich_splats_bin_inplace(bin_path: Path) -> dict:
     """Populate bytes 10..11 of every splat in splats.bin with packed 5-5-5 normals,
     strictly asserting 100% byte-for-byte preservation of header, directory, palettes,
@@ -251,11 +425,12 @@ def render_vfx_scene_indices(
     cam_dist: int | None = None,
     render_mode: int = 0,
     light_remap_cache: dict[int, bytes] | None = None,
-) -> Tuple[np.ndarray, int]:
+    morph_cache: dict[int, Tuple[List[int], bytes, bytes]] | None = None,
+) -> Tuple[np.ndarray, Sequence[int]]:
     """Bit-exact Python reference renderer for VFX_SPEC.md v1 (modes 0..6).
 
     Returns:
-      (fb_uint8_128x160, active_palette_scene_idx)
+      (fb_uint8_128x160, active_palette_256_bgr555)
     """
     sc = sf.scenes[scene_idx]
     cd = sf.cam_dist if cam_dist is None else cam_dist
@@ -263,10 +438,10 @@ def render_vfx_scene_indices(
     phase = vfx_phase & 255
 
     if vfx_mode == 0 and render_mode == 0:
-        return ref_render.render_scene_indices(sc, yaw_idx, pitch_idx, width, height, focal_px, cd), scene_idx
+        return ref_render.render_scene_indices(sc, yaw_idx, pitch_idx, width, height, focal_px, cd), sc.palette
 
     # Stage 1: VFX Geometry Shader -> list of (x, y, z, radius_q13, color_idx, opacity_q6, orig_idx)
-    active_pal_scene = scene_idx
+    active_palette: Sequence[int] = sc.palette
     mod_splats: List[Tuple[int, int, int, int, int, int, int]] = []
 
     if vfx_mode == 0:
@@ -349,22 +524,40 @@ def render_vfx_scene_indices(
                 op = 64
             mod_splats.append((sp.x, sp.y, sp.z, sp.radius_q13, cidx, op, i & 15))
 
-    elif vfx_mode == 6:  # MORPH
+    elif vfx_mode == 6:  # MORPH (Dual-Palette Zero-Pop Particle Crossfade!)
         next_idx = (scene_idx + 1) % len(sf.scenes)
         sc_b = sf.scenes[next_idx]
+        if morph_cache is not None and scene_idx in morph_cache:
+            pal_morph, remap_a, remap_b = morph_cache[scene_idx]
+        else:
+            pal_morph, remap_a, remap_b = build_morph_tables(
+                sc.palette,
+                [sp.color_idx for sp in sc.splats],
+                sc_b.palette,
+                [sp.color_idx for sp in sc_b.splats],
+            )
+            if morph_cache is not None:
+                morph_cache[scene_idx] = (pal_morph, remap_a, remap_b)
+
         na = len(sc.splats)
         nb = len(sc_b.splats)
         nm = max(na, nb)
         sin_v = SIN_LUT[phase]
         t_q15 = (32767 - COS_LUT[phase]) >> 1
-        u = t_q15 >> 7
-        use_b = 1 if u >= 128 else 0
         arc_k = sin_v >> 1
         shrink_k = fmult_rol(sin_v, sin_v)
-        active_pal_scene = next_idx if use_b else scene_idx
+        d_q15 = t_q15 - 4096
+        if d_q15 <= 0:
+            blend_u = 0
+        elif d_q15 >= 24576:
+            blend_u = 256
+        else:
+            blend_u = fmult_rol(d_q15, 342)
+        active_palette = pal_morph
 
         ia = 0
         ib = 0
+        thresh = 0
         for i in range(nm):
             spa = sc.splats[ia]
             spb = sc_b.splats[ib]
@@ -384,12 +577,13 @@ def render_vfx_scene_indices(
             xn = to_int16(xm + fmult(zm, arc_k))
             zn = to_int16(zm - fmult(xm, arc_k))
 
-            if use_b:
-                cidx = spb.color_idx
+            if thresh < blend_u:
+                cidx = remap_b[spb.color_idx]
                 op = spb.opacity_q6
             else:
-                cidx = spa.color_idx
+                cidx = remap_a[spa.color_idx]
                 op = spa.opacity_q6
+            thresh = (thresh + 73) & 255
 
             mod_splats.append((xn, ym, zn, rn, cidx, op, i & 15))
     else:
@@ -476,13 +670,14 @@ def render_vfx_scene_indices(
                             fb_row[px] = cidx
             idx = nxt[idx]
 
-    return fb, active_pal_scene
+    return fb, active_palette
 
 
 def render_preview_grid(bin_path: Path, out_png: Path) -> None:
     """Render a 4-scene x 7-mode reference VFX preview grid to verify normals and VFX visually."""
     sf = read_splats_bin(bin_path)
     remap_cache: dict[int, bytes] = {}
+    morph_cache: dict[int, Tuple[List[int], bytes, bytes]] = {}
     # Show dramatic peak phases for each mode so every effect is unmistakable
     mode_phases = [
         (0, 0),    # OFF
@@ -491,7 +686,7 @@ def render_preview_grid(bin_path: Path, out_png: Path) -> None:
         (3, 48),   # WOBBLE (jelly wave + breathing!)
         (4, 96),   # SHATTER (exploding vortex!)
         (5, 64),   # SLICE (center MRI laser cross-section!)
-        (6, 68),   # MORPH (mid-flight golden stardust transition!)
+        (6, 64),   # MORPH (50/50 dual-palette particle crossfade!)
     ]
     n_rows = len(sf.scenes)
     n_cols = len(mode_phases)
@@ -501,8 +696,10 @@ def render_preview_grid(bin_path: Path, out_png: Path) -> None:
 
     for r_idx in range(n_rows):
         for c_idx, (m, ph) in enumerate(mode_phases):
-            fb, pal_sc = render_vfx_scene_indices(sf, r_idx, vfx_mode=m, vfx_phase=ph, light_remap_cache=remap_cache)
-            rgb = indices_to_rgb(fb, sf.scenes[pal_sc].palette)
+            fb, pal = render_vfx_scene_indices(
+                sf, r_idx, vfx_mode=m, vfx_phase=ph, light_remap_cache=remap_cache, morph_cache=morph_cache
+            )
+            rgb = indices_to_rgb(fb, pal)
             tile = Image.fromarray(rgb, mode="RGB").resize((cw, ch), Image.Resampling.NEAREST)
             grid.paste(tile, (c_idx * cw, r_idx * ch))
 

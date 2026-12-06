@@ -215,6 +215,258 @@ export function buildLightRemap(paletteRgb) {
   return remap;
 }
 
+/**
+ * Deterministic pure-integer weighted median-cut + 3-pass Lloyd refinement
+ * reducing a scene's 252 splat palette entries (4..255) to 126 representative
+ * SNES BGR555 colors. Matches ml/pack_splats.py & rom/build.py bit-for-bit!
+ */
+export function reducePalette126(palette555, splatColors) {
+  const counts = new Int32Array(256);
+  for (let i = 0; i < splatColors.length; i++) {
+    const ci = splatColors[i] & 255;
+    if (ci >= 4) counts[ci]++;
+  }
+
+  // Each item: [origIdx, r8, g8, b8, weight]
+  const items = new Array(252);
+  for (let c = 4; c < 256; c++) {
+    const bgr = palette555[c] & 0x7fff;
+    const [r, g, b] = bgr555ToRgb888(bgr);
+    items[c - 4] = [c, r, g, b, counts[c] * 16 + 1];
+  }
+
+  const boxes = [items];
+  while (boxes.length < 126) {
+    let bestBi = -1;
+    let bestScore = -1;
+    let bestCh = 2;
+    for (let bi = 0; bi < boxes.length; bi++) {
+      const box = boxes[bi];
+      if (box.length < 2) continue;
+      let rmin = box[0][1], rmax = box[0][1];
+      let gmin = box[0][2], gmax = box[0][2];
+      let bmin = box[0][3], bmax = box[0][3];
+      let totW = 0;
+      for (let i = 0; i < box.length; i++) {
+        const it = box[i];
+        const r = it[1], g = it[2], b = it[3];
+        if (r < rmin) rmin = r;
+        if (r > rmax) rmax = r;
+        if (g < gmin) gmin = g;
+        if (g > gmax) gmax = g;
+        if (b < bmin) bmin = b;
+        if (b > bmax) bmax = b;
+        totW += it[4];
+      }
+      const sr = 2 * (rmax - rmin);
+      const sg = 4 * (gmax - gmin);
+      const sb = 3 * (bmax - bmin);
+      let ch, span;
+      if (sg >= sr && sg >= sb) {
+        ch = 2;
+        span = sg;
+      } else if (sb >= sr) {
+        ch = 3;
+        span = sb;
+      } else {
+        ch = 1;
+        span = sr;
+      }
+      const score = span * totW;
+      if (score > bestScore) {
+        bestScore = score;
+        bestBi = bi;
+        bestCh = ch;
+      }
+    }
+    if (bestBi < 0) break;
+    const box = boxes.splice(bestBi, 1)[0];
+    box.sort((a, b) => (a[bestCh] - b[bestCh]) || (a[0] - b[0]));
+    let totW = 0;
+    for (let i = 0; i < box.length; i++) totW += box[i][4];
+    const halfW = totW >> 1;
+    let acc = 0;
+    let split = 1;
+    for (let i = 0; i < box.length; i++) {
+      acc += box[i][4];
+      if (acc >= halfW && i + 1 < box.length) {
+        split = i + 1;
+        break;
+      }
+    }
+    boxes.push(box.slice(0, split));
+    boxes.push(box.slice(split));
+  }
+
+  const centroids = new Uint16Array(126);
+  for (let bi = 0; bi < 126; bi++) {
+    if (bi >= boxes.length) {
+      centroids[bi] = palette555[4] & 0x7fff;
+      continue;
+    }
+    const box = boxes[bi];
+    let sr5 = 0, sg5 = 0, sb5 = 0, tw = 0;
+    for (let i = 0; i < box.length; i++) {
+      const it = box[i];
+      const w = it[4];
+      sr5 += (it[1] >> 3) * w;
+      sg5 += (it[2] >> 3) * w;
+      sb5 += (it[3] >> 3) * w;
+      tw += w;
+    }
+    const half = tw >> 1;
+    const r5 = ((sr5 + half) / tw) | 0;
+    const g5 = ((sg5 + half) / tw) | 0;
+    const b5 = ((sb5 + half) / tw) | 0;
+    centroids[bi] = (b5 << 10) | (g5 << 5) | r5;
+  }
+
+  const cR = new Int32Array(126);
+  const cG = new Int32Array(126);
+  const cB = new Int32Array(126);
+  const sumR = new Int32Array(126);
+  const sumG = new Int32Array(126);
+  const sumB = new Int32Array(126);
+  const sumW = new Int32Array(126);
+
+  for (let iter = 0; iter < 3; iter++) {
+    for (let k = 0; k < 126; k++) {
+      const [r, g, b] = bgr555ToRgb888(centroids[k]);
+      cR[k] = r;
+      cG[k] = g;
+      cB[k] = b;
+    }
+    sumR.fill(0);
+    sumG.fill(0);
+    sumB.fill(0);
+    sumW.fill(0);
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const r = it[1], g = it[2], b = it[3], w = it[4];
+      let bestK = 0;
+      let bestD = 0x7fffffff;
+      for (let k = 0; k < 126; k++) {
+        const dr = cR[k] - r;
+        const dg = cG[k] - g;
+        const db = cB[k] - b;
+        const d = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+        if (d < bestD) {
+          bestD = d;
+          bestK = k;
+        }
+      }
+      sumR[bestK] += (r >> 3) * w;
+      sumG[bestK] += (g >> 3) * w;
+      sumB[bestK] += (b >> 3) * w;
+      sumW[bestK] += w;
+    }
+
+    for (let k = 0; k < 126; k++) {
+      const tw = sumW[k];
+      if (tw > 0) {
+        const half = tw >> 1;
+        const r5 = ((sumR[k] + half) / tw) | 0;
+        const g5 = ((sumG[k] + half) / tw) | 0;
+        const b5 = ((sumB[k] + half) / tw) | 0;
+        centroids[k] = (b5 << 10) | (g5 << 5) | r5;
+      }
+    }
+  }
+
+  return centroids;
+}
+
+/**
+ * Build deterministic Dual-Palette Morph bundle for Scene A -> Scene B:
+ *   - palette555/Rgb/Rgba: 0..3 HUD (from A), 4..129 Scene A (126), 130..255 Scene B (126)
+ *   - tintedPalettes: { original, hologram, thermal }
+ *   - remapA[256]: Scene A color index -> 4..129 (0..3 unchanged)
+ *   - remapB[256]: Scene B color index -> 130..255 (0..3 unchanged)
+ */
+export function buildMorphPair(sceneA, sceneB, halfAOverride = null, halfBOverride = null) {
+  const halfA = halfAOverride || reducePalette126(sceneA.palette555, sceneA.colors);
+  const halfB = halfBOverride || reducePalette126(sceneB.palette555, sceneB.colors);
+
+  const palette555 = new Uint16Array(256);
+  const paletteRgb = new Uint8Array(256 * 3);
+  const paletteRgba = new Uint32Array(256);
+
+  for (let c = 0; c < 4; c++) palette555[c] = sceneA.palette555[c] & 0x7fff;
+  for (let k = 0; k < 126; k++) palette555[4 + k] = halfA[k];
+  for (let k = 0; k < 126; k++) palette555[130 + k] = halfB[k];
+
+  for (let c = 0; c < 256; c++) {
+    const [r, g, b] = bgr555ToRgb888(palette555[c]);
+    paletteRgb[c * 3] = r;
+    paletteRgb[c * 3 + 1] = g;
+    paletteRgb[c * 3 + 2] = b;
+    paletteRgba[c] = (0xff << 24) | (b << 16) | (g << 8) | r;
+  }
+
+  const remapA = new Uint8Array(256);
+  const remapB = new Uint8Array(256);
+  for (let c = 0; c < 4; c++) {
+    remapA[c] = c;
+    remapB[c] = c;
+  }
+
+  for (let c = 4; c < 256; c++) {
+    const ra = sceneA.paletteRgb[c * 3];
+    const ga = sceneA.paletteRgb[c * 3 + 1];
+    const ba = sceneA.paletteRgb[c * 3 + 2];
+    let bestKa = 0;
+    let bestDa = 0x7fffffff;
+    for (let k = 0; k < 126; k++) {
+      const p = (4 + k) * 3;
+      const dr = paletteRgb[p] - ra;
+      const dg = paletteRgb[p + 1] - ga;
+      const db = paletteRgb[p + 2] - ba;
+      const d = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+      if (d < bestDa) {
+        bestDa = d;
+        bestKa = k;
+      }
+    }
+    remapA[c] = 4 + bestKa;
+
+    const rb = sceneB.paletteRgb[c * 3];
+    const gb = sceneB.paletteRgb[c * 3 + 1];
+    const bb = sceneB.paletteRgb[c * 3 + 2];
+    let bestKb = 0;
+    let bestDb = 0x7fffffff;
+    for (let k = 0; k < 126; k++) {
+      const p = (130 + k) * 3;
+      const dr = paletteRgb[p] - rb;
+      const dg = paletteRgb[p + 1] - gb;
+      const db = paletteRgb[p + 2] - bb;
+      const d = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+      if (d < bestDb) {
+        bestDb = d;
+        bestKb = k;
+      }
+    }
+    remapB[c] = 130 + bestKb;
+  }
+
+  const tintedPalettes = {
+    original: { palette555, paletteRgb, paletteRgba },
+    hologram: buildTintedPalette(palette555, paletteRgb, "hologram"),
+    thermal: buildTintedPalette(palette555, paletteRgb, "thermal"),
+  };
+
+  return {
+    sceneAIdx: sceneA.index,
+    sceneBIdx: sceneB.index,
+    palette555,
+    paletteRgb,
+    paletteRgba,
+    tintedPalettes,
+    remapA,
+    remapB,
+  };
+}
+
 /** Pack RGB888 to authentic SNES 15-bit BGR555. */
 export function rgb888ToBgr555(r, g, b) {
   const r5 = Math.max(0, Math.min(31, r >> 3));
@@ -429,6 +681,13 @@ export function parseSplatsBin(input) {
       opacities,
       flags,
     });
+  }
+
+  // Precompute deterministic Dual-Palette Morph tables for every s -> (s + 1) % N transition
+  const halves = scenes.map((sc) => reducePalette126(sc.palette555, sc.colors));
+  for (let i = 0; i < scenes.length; i++) {
+    const nb = (i + 1) % scenes.length;
+    scenes[i].morphData = buildMorphPair(scenes[i], scenes[nb], halves[i], halves[nb]);
   }
 
   return { width, height, focalPx, camDist, byteLength: bytes.byteLength, scenes };
@@ -748,18 +1007,31 @@ export function renderSceneIndices(scene, opts = {}) {
       outCount++;
     }
   } else if (vfxMode === 6) {
-    // Mode 6: MORPH — natural-color 3D particle morph between Scene A and Scene B
+    // Mode 6: MORPH — zero-pop dual-palette 3D particle crossfade between Scene A and Scene B
     const scB = nextScene || scene;
+    const morph =
+      scene.morphData && scene.morphData.sceneBIdx === scB.index
+        ? scene.morphData
+        : buildMorphPair(scene, scB);
+    const { remapA, remapB } = morph;
+
     const nB = scB.numSplats;
     const nM = Math.max(nA, nB);
     const sinV = SIN_LUT[phase];
     const tQ15 = (32767 - COS_LUT[phase]) >> 1;
     const u = tQ15 >> 7;
     morphU = u;
-    const useB = u >= 128 ? 1 : 0;
     const arcK = sinV >> 1;
     const shrinkK = fmultRol(sinV, sinV);
-    activePaletteSceneIdx = useB ? scB.index : scene.index;
+
+    const dQ15 = tQ15 - 4096;
+    let blendU = 0;
+    if (dQ15 >= 24576) {
+      blendU = 256;
+    } else if (dQ15 > 0) {
+      blendU = fmultRol(dQ15, 342);
+    }
+    activePaletteSceneIdx = scene.index;
 
     const bXs = scB.xs;
     const bYs = scB.ys;
@@ -770,6 +1042,7 @@ export function renderSceneIndices(scene, opts = {}) {
 
     let ia = 0;
     let ib = 0;
+    let thresh = 0;
     for (let i = 0; i < nM; i++) {
       const ax = xs[ia];
       const ay = ys[ia];
@@ -798,7 +1071,9 @@ export function renderSceneIndices(scene, opts = {}) {
       const xn = toInt16(xm + fmult(zm, arcK));
       const zn = toInt16(zm - fmult(xm, arcK));
 
-      const cidx = useB ? bc : ac;
+      const useB = thresh < blendU;
+      thresh = (thresh + 73) & 255;
+      const cidx = useB ? remapB[bc] : remapA[ac];
       const op = useB ? bo : ao;
 
       vfxX[outCount] = xn;

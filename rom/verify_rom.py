@@ -198,10 +198,11 @@ def compare_vfx_viewport(
     pitch: int,
     cam_dist: int,
     remap_cache: dict[int, bytes],
+    morph_cache: dict[int, tuple[list[int], bytes, bytes]] | None = None,
 ) -> dict:
     im = np.array(Image.open(ppm_path))
     vp = im[48:176, 48:208]
-    ref_idx, pal_sc = pack_splats.render_vfx_scene_indices(
+    ref_idx, ref_pal = pack_splats.render_vfx_scene_indices(
         sf,
         scene_idx,
         vfx_mode=vfx_mode,
@@ -210,20 +211,25 @@ def compare_vfx_viewport(
         pitch_idx=pitch,
         cam_dist=cam_dist,
         light_remap_cache=remap_cache,
+        morph_cache=morph_cache,
     )
-    ref_rgb = ref_render.indices_to_rgb(ref_idx, sf.scenes[pal_sc].palette)
+    ref_rgb = ref_render.indices_to_rgb(ref_idx, ref_pal)
     diff8 = np.abs(vp.astype(np.float64) - ref_rgb.astype(np.float64))
     exact8 = int((vp == ref_rgb).all(axis=2).sum())
     exact5 = int(((vp >> 3) == (ref_rgb >> 3)).all(axis=2).sum())
-    return {
+    out = {
         "mae_rgb888": float(diff8.mean()),
         "max_abs_diff": int(diff8.max()),
         "exact_rgb888_px": exact8,
         "exact_rgb555_px": exact5,
         "total_px": 160 * 128,
         "exact_rgb555_pct": round(100.0 * exact5 / (160 * 128), 4),
-        "active_pal_scene": pal_sc,
+        "active_pal_mode": f"morph_{scene_idx}" if vfx_mode == 6 else f"scene_{scene_idx}",
     }
+    if vfx_mode == 6:
+        out["morph_a_px"] = int(((ref_idx >= 4) & (ref_idx <= 129)).sum())
+        out["morph_b_px"] = int((ref_idx >= 130).sum())
+    return out
 
 
 def main() -> None:
@@ -359,6 +365,7 @@ def main() -> None:
 
     # Test 5: Bit-exact verification of ALL 6 real-time SuperFX VFX modes (Y button 1..6) on bsnes + snes9x!
     remap_cache: dict[int, bytes] = {}
+    morph_cache: dict[int, tuple[list[int], bytes, bytes]] = {}
     vfx_test_specs = [
         # (mode, name, scene_idx, extra_frames_after_last_Y, min_expected_phase)
         (1, "relight", 2, 160, 16),   # Mario RELIGHT orbiting spotlight
@@ -366,8 +373,8 @@ def main() -> None:
         (3, "wobble",  1, 145, 16),   # Iced Boba WOBBLE jelly wave
         (4, "shatter", 0, 210, 32),   # Vision Pro SHATTER vortex explosion
         (5, "slice",   2, 130, 24),   # Mario SLICE MRI laser cross-section (center cut!)
-        (6, "morph_a", 0, 110, 16),   # Vision Pro -> Boba MORPH pre-midpoint (Scene A pal)
-        (6, "morph_b", 0, 290, 68),   # Vision Pro -> Boba MORPH post-midpoint (Scene B pal!)
+        (6, "morph_a", 0,  95, 16),   # Vision Pro -> Boba MORPH mid-crossfade (A+B coexist!)
+        (6, "morph_b", 0, 210, 64),   # Vision Pro -> Boba MORPH full Scene B (PAL_MORPH!)
     ]
     for mode_id, tag, sc_idx, run_after, min_ph in vfx_test_specs:
         holds_vfx: list[str] = []
@@ -396,7 +403,7 @@ def main() -> None:
         for cand_ph in (s9_ph, (s9_ph - 4) & 255):
             c = compare_vfx_viewport(
                 ppm_s9, sf, sc_idx, mode_id, cand_ph,
-                info_s9["yaw"], info_s9["pitch"], info_s9["cam_dist"], remap_cache,
+                info_s9["yaw"], info_s9["pitch"], info_s9["cam_dist"], remap_cache, morph_cache,
             )
             if best_s9 is None or c["exact_rgb555_px"] > best_s9["exact_rgb555_px"]:
                 best_s9 = c
@@ -404,7 +411,7 @@ def main() -> None:
         ppm_s9.unlink()
         print(
             f"[snes9x] VFX {mode_id} ({tag:7s}) sc={sc_idx} ph={best_s9_ph:3d} "
-            f"pal_sc={best_s9['active_pal_scene']}: MAE={best_s9['mae_rgb888']:.6f}, "
+            f"pal={best_s9['active_pal_mode']}: MAE={best_s9['mae_rgb888']:.6f}, "
             f"RGB555={best_s9['exact_rgb555_px']}/20480, FPS={info_s9.get('measured_fps', 0.0):.2f}"
         )
         assert best_s9["exact_rgb555_px"] == 20480, f"[snes9x] VFX {tag} RGB555 mismatch!"
@@ -433,7 +440,7 @@ def main() -> None:
         for cand_ph in cand_phases:
             c = compare_vfx_viewport(
                 chosen_ppm, sf, sc_idx, mode_id, cand_ph,
-                0, 0, sf.cam_dist, remap_cache,
+                0, 0, sf.cam_dist, remap_cache, morph_cache,
             )
             if best_bs is None or c["exact_rgb888_px"] > best_bs["exact_rgb888_px"]:
                 best_bs = c
@@ -443,10 +450,13 @@ def main() -> None:
         Image.open(chosen_ppm).save(shot_dir / f"vfx_{mode_id}_{tag}_bsnes.png")
         for _, p in bs_dumps:
             p.unlink(missing_ok=True)
+        extra_msg = ""
+        if mode_id == 6:
+            extra_msg = f" (A_px={best_bs['morph_a_px']}, B_px={best_bs['morph_b_px']})"
         print(
             f"[bsnes ] VFX {mode_id} ({tag:7s}) sc={sc_idx} ph={best_bs_ph:3d} "
-            f"pal_sc={best_bs['active_pal_scene']}: MAE={best_bs['mae_rgb888']:.6f}, "
-            f"RGB888={best_bs['exact_rgb888_px']}/20480"
+            f"pal={best_bs['active_pal_mode']}: MAE={best_bs['mae_rgb888']:.6f}, "
+            f"RGB888={best_bs['exact_rgb888_px']}/20480{extra_msg}"
         )
         assert best_bs["mae_rgb888"] == 0.0, f"[bsnes] VFX {tag} RGB888 MAE != 0: {best_bs}"
         assert best_bs_ph >= min_ph, f"[bsnes] VFX {tag}: matched phase {best_bs_ph} < {min_ph}"
@@ -454,8 +464,12 @@ def main() -> None:
             im_sl = np.array(Image.open(shot_dir / f"vfx_{mode_id}_{tag}_bsnes.png"))[48:176, 48:208]
             gold_white = int(((im_sl[:, :, 0] > 240) & (im_sl[:, :, 1] > 240)).sum())
             assert gold_white > 100, f"SLICE laser cut edge not visible (gold_white={gold_white})"
+        if tag == "morph_a":
+            assert best_bs["morph_a_px"] > 300 and best_bs["morph_b_px"] > 300, (
+                f"Dual-palette MORPH coexistence not verified at ph={best_bs_ph}: {best_bs}"
+            )
         if tag == "morph_b":
-            assert best_bs["active_pal_scene"] == (sc_idx + 1) % len(sf.scenes), "MORPH Scene B palette swap not verified!"
+            assert best_bs["morph_b_px"] > 1000, f"MORPH Scene B completion not verified: {best_bs}"
         results["tests"][f"vfx_{mode_id}_{tag}_bsnes"] = {**best_bs, "matched_phase": best_bs_ph}
 
     Path(args.metrics_out).write_text(json.dumps(results, indent=2) + "\n")

@@ -194,21 +194,38 @@ elif diff < 2304:
     opacity_q6 = 64
 ```
 
-### Mode `6: MORPH`
-Morphs between Scene A (`cur_scene`, `N_A` splats) and Scene B (`next_scene = (cur_scene + 1) % num_scenes`, `N_B` splats).
+### Mode `6: MORPH` (Zero-Pop Dual-Palette Particle Crossfade)
+Morphs between Scene A (`cur_scene`, `N_A` splats) and Scene B (`next_scene = (cur_scene + 1) % num_scenes`, `N_B` splats) with **ZERO mid-morph palette swap**!
 Total emitted splats: `N_M = max(N_A, N_B)`.
 
-Per-frame morph scalars:
+#### Shared Dual-Palette Tables (`4,096 B` at `$41:6000..$6FFF`)
+Derived deterministically in pure integer arithmetic from each scene's 256-color BGR555 palette and splat color histogram:
+- Each scene's 252 splat colors (`4..255`, weighted `count[c] * 16 + 1`) are reduced to **126 representative BGR555 colors** via deterministic weighted median-cut (2:4:3 perceptual channel span × box weight, tie-broken by `(channel, index)`) followed by 3 iterations of pure-integer weighted Lloyd refinement.
+- **`PAL_MORPH[s]`** (`$41:6000 + s * 512`, `4 × 512 B`):
+  - Indices `0..3`: exact HUD/backdrop colors from Scene A (`0..3`)
+  - Indices `4..129`: Scene A's 126 representative BGR555 colors
+  - Indices `130..255`: Scene B's 126 representative BGR555 colors
+- **`MORPH_REMAP_A[s]`** (`$41:6800 + s * 256`, `4 × 256 B`): maps every Scene A palette index `c >= 4` to its closest perceptual RGB888 match (`2*dr^2 + 4*dg^2 + 3*db^2`, lowest index wins ties) in `4..129` (`c < 4` unchanged).
+- **`MORPH_REMAP_B[s]`** (`$41:6C00 + s * 256`, `4 × 256 B`): maps every Scene B palette index `c >= 4` to its closest match in `130..255` (`c < 4` unchanged).
+
+#### Per-Frame Morph Scalars & Per-Splat Staggered Crossfade
 ```python
 sin_v = SIN_LUT[vfx_phase & 255]                  # [-32767, +32767]
 t_q15 = (32767 - COS_LUT[vfx_phase & 255]) >> 1   # [0, 32767]: 0=Scene A, 32767=Scene B
-u = t_q15 >> 7                                    # [0, 255]
-use_b = 1 if u >= 128 else 0                      # Active CGRAM palette = Scene B iff use_b == 1!
 arc_k = sin_v >> 1                                # [-16384, +16383]: peak swirl at midpoint, 0 at ends!
 shrink_k = fmult_rol(sin_v, sin_v)                # [0, 32766]: sin^2(phase) organic particle tightening at peak!
+
+# Smooth crossfade sweep across u in [32..224] (t_q15 in [4096..28672]) -> blend_u in [0..256]:
+d_q15 = t_q15 - 4096
+if d_q15 <= 0:
+    blend_u = 0                                   # 100% Scene A colors
+elif d_q15 >= 24576:
+    blend_u = 256                                 # 100% Scene B colors
+else:
+    blend_u = fmult_rol(d_q15, 342)               # [0..256], exact 128 (50/50) at midpoint!
 ```
 Per splat `i = 0 .. N_M - 1`:
-Let `spA = sceneA.splats[i % N_A]` and `spB = sceneB.splats[i % N_B]`:
+Let `spA = sceneA.splats[i % N_A]`, `spB = sceneB.splats[i % N_B]`, and `thresh = (i * 73) & 255`:
 ```python
 xm = to_int16(spA.x + fmult_rol(to_int16(spB.x - spA.x), t_q15))
 ym = to_int16(spA.y + fmult_rol(to_int16(spB.y - spA.y), t_q15))
@@ -220,14 +237,14 @@ x_new = to_int16(xm + fmult(zm, arc_k))
 y_new = ym
 z_new = to_int16(zm - fmult(xm, arc_k))
 
-if use_b:
-    color_idx = spB.color_idx
+if thresh < blend_u:
+    color_idx = MORPH_REMAP_B[cur_scene][spB.color_idx]  # 130..255 (Scene B color)
     opacity_q6 = spB.opacity_q6
 else:
-    color_idx = spA.color_idx
+    color_idx = MORPH_REMAP_A[cur_scene][spA.color_idx]  #   4..129 (Scene A color)
     opacity_q6 = spA.opacity_q6
 ```
-- **Active Palette Rule for `MORPH`**: Whenever `vfx_mode == 6` and `use_b == 1`, display CGRAM uses **`next_scene`'s 256-color palette** (swapped atomically during VBlank buffer flip on SNES, zero flash!). Whenever `use_b == 0` (or `vfx_mode != 6`), display CGRAM uses **`cur_scene`'s 256-color palette**.
+- **Active Palette Rule for `MORPH`**: Whenever `vfx_mode == 6`, display CGRAM holds **`PAL_MORPH[cur_scene]`** for the **entire `phase = 0..255` cycle** (loaded atomically once upon entering `MORPH`; **ZERO CGRAM palette swaps mid-morph!**). Both Scene A's and Scene B's colors coexist simultaneously on the exact same Mode 3 frame!
 
 ---
 
@@ -249,6 +266,7 @@ else:
   - `$41:0000..$198E`: Original `luts.bin` (`SIN_LUT`, `INV_Z_LUT`, `GAUSS_OFF`, `BAYER4_DUP`, `GAUSS_DATA`) — **100% unchanged offsets!**
   - `$41:2000..$2FFF`: `LIGHT_REMAP` (`4 × 1024 B`; each scene slot has `DEEP_SHADOW[256]` at `+$000`, `MID_SHADOW[256]` at `+$100`, `HIGHLIGHT[256]` at `+$200`).
   - `$41:3000..$55FF`: `speed_luts.bin` (`9,728 B`): `THRESH_BAYER_DUP[65][32]` (`$3000..$381F`), `R_META_OFF[16]` (`$3820..$385F`), and `SPAN_PACKED[22][256]` (`$4000..$55FF`).
+  - `$41:6000..$6FFF`: Dual-Palette Morph Tables (`4,096 B`): `PAL_MORPH[4][256]` (`$6000..$67FF`, 2,048 B), `MORPH_REMAP_A[4][256]` (`$6800..$6BFF`, 1,024 B), and `MORPH_REMAP_B[4][256]` (`$6C00..$6FFF`, 1,024 B).
 - **WRAM Telemetry (`$7E:0010..$7E:003F`)**:
   - `$3E`: `VFX_MODE` (`0..6`, boot `0`)
   - `$40`: `VFX_PHASE` (`0..255`, boot `0`)

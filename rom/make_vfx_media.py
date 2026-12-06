@@ -81,7 +81,7 @@ def main() -> None:
         (3, "WOBBLE",  1,  5, 290, 4,  9.0, 0.35),   # Iced Boba 3D jelly wave + breathing
         (4, "SHATTER", 0,  0, 380, 4,  8.5, 0.45),   # Vision Pro explode & magnetically reassemble!
         (5, "SLICE",   2,  0, 320, 4,  8.0, 0.35),   # Mario hologram MRI white+gold laser sweep
-        (6, "MORPH",   0,  0, 460, 4,  9.5, 0.35),   # Vision Pro -> stardust -> Iced Boba morph!
+        (6, "MORPH",   0, -24, 340, 4, 9.0, 0.28),   # Vision Pro -> dual-palette crossfade -> Iced Boba morph!
     ]
 
     segments: list[tuple[list[np.ndarray], list[int]]] = []
@@ -105,16 +105,17 @@ def main() -> None:
                     best_i = i
             pick_idx = best_i
         elif label == "MORPH":
-            # Pick a clean mid-flight swirl frame near the midpoint (~35% through segment)
-            pick_idx = min(len(arrs) - 1, max(0, int(round((len(arrs) - 1) * pick_frac))))
+            # Pick a dramatic dual-palette crossfade frame near midpoint (~35% through forward morph!)
+            pick_idx = min(len(arrs) - 1, max(0, int(round(min(len(arrs), 32) * 0.42))))
         else:
             pick_idx = min(len(arrs) - 1, max(0, int(round((len(arrs) - 1) * pick_frac))))
 
         grid_panels.append(arrs[pick_idx])
-        # Keep each GIF segment crisp (~20-28 frames so showcase GIF stays compact & punchy!)
-        if len(arrs) > 28:
-            arrs = arrs[:28]
-            durs = durs[:28]
+        # Keep each GIF segment crisp (~28-36 frames; give MORPH 34 frames to show full A->B->A smooth crossfade!)
+        max_f = 34 if label == "MORPH" else 28
+        if len(arrs) > max_f:
+            arrs = arrs[:max_f]
+            durs = durs[:max_f]
         segments.append((arrs, durs))
 
     # 1. Compose 3x2 2x-nearest-neighbor VFX Grid PNG (1536 x 896)
