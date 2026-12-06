@@ -179,65 +179,215 @@
       </div>
     </section>
 
-    <!-- Hardware Architecture & 512-Byte I-Cache -->
+    <!-- Interactive Visual 3DGS Rendering Walkthrough & Hardware Architecture -->
     <section class="section" id="architecture">
       <div class="container">
         <div class="section-head">
           <div class="section-kicker">How It Works</div>
           <h2>How is this even possible?</h2>
           <p class="section-desc">
-            3D Gaussian Splatting usually assumes a modern GPU, 32-bit floats, and gigabytes of VRAM.
-            Getting it to run on a 1993 Super Nintendo comes down to four hardware-first tricks.
+            Standard 3D Gaussian Splatting expects a modern GPU, 32-bit floats, and smooth alpha blending.
+            Running it on the 21.47&nbsp;MHz SuperFX (<code>GSU-2</code>) cartridge chip means turning
+            floating-point translucency into 16-bit integer multiplies, 256 depth buckets, and opaque
+            <code>PLOT</code> pixels. Every canvas below runs live on the same <code>splats.bin</code>.
           </p>
         </div>
 
-        <div class="explainer-grid">
-          <article class="explainer-card">
-            <div class="explainer-head">
-              <span class="explainer-num">01</span>
-              <h3>Hijacking the <em>Star Fox</em> chip (<code>GSU-2</code>)</h3>
+        <!-- 1. 4-Stage Live Visual Pipeline Strip -->
+        <div class="panel pipeline-panel">
+          <div class="pipeline-header">
+            <div>
+              <h3 class="panel-title">Live 4-Stage SuperFX Frame Pipeline</h3>
+              <p class="pipeline-sub">Watch one frame of the active scene move from 3D splats to Mode&nbsp;3 pixels.</p>
             </div>
-            <p>
-              The SNES's base 3.58 MHz CPU is too slow for real-time 3D. Running on the cartridge's
-              21.47 MHz SuperFX coprocessor gives us hardware fixed-point multiply (<code>FMULT</code>)
-              and hardware bitplane pixel plotting (<code>PLOT</code>).
-            </p>
-          </article>
+            <div class="segmented pipeline-scenes" id="exp-scene-pills" role="group" aria-label="Switch active scene in pipeline"></div>
+          </div>
 
-          <article class="explainer-card">
-            <div class="explainer-head">
-              <span class="explainer-num">02</span>
-              <h3>Zero floats, zero alpha blending</h3>
-            </div>
-            <p>
-              32-bit floats, <code>exp()</code>, and smooth alpha blending are replaced with 16-bit
-              fixed-point math, a 256-entry Gaussian lookup table, and 4&times;4 Bayer ordered
-              dithering—turning translucent splats into fast opaque <code>PLOT</code> calls.
-            </p>
-          </article>
+          <div class="pipeline-grid">
+            <article class="stage-card">
+              <div class="stage-top">
+                <span class="stage-num">01</span>
+                <span class="stage-meta" id="exp-meta-project">—</span>
+              </div>
+              <h4 class="stage-title">Project (<code>FMULT</code>)</h4>
+              <div class="stage-frame">
+                <canvas id="exp-stage-project" width="160" height="128" aria-label="Stage 1: Projected 2D splat centers"></canvas>
+              </div>
+              <p>
+                Rotate 16-bit world positions with hardware <code>FMULT</code> and project into 160&times;128
+                using a 256-entry <code>1/z</code> lookup table—zero division.
+              </p>
+            </article>
 
-          <article class="explainer-card">
-            <div class="explainer-head">
-              <span class="explainer-num">03</span>
-              <h3>Single-pass O(N) depth sorting in 64 KB SRAM</h3>
-            </div>
-            <p>
-              Instead of a GPU sort, each projected splat drops into one of 256 depth-bucket linked
-              lists directly in cartridge RAM—sorting 1,500 splats back-to-front in a single linear pass.
-            </p>
-          </article>
+            <article class="stage-card">
+              <div class="stage-top">
+                <span class="stage-num">02</span>
+                <span class="stage-meta" id="exp-meta-depth">—</span>
+              </div>
+              <h4 class="stage-title">Depth Buckets (<code>O(N)</code>)</h4>
+              <div class="stage-frame">
+                <canvas id="exp-stage-depth" width="160" height="128" aria-label="Stage 2: Splats colored by Z-depth bucket from far indigo to near gold"></canvas>
+                <div class="depth-legend" aria-hidden="true">
+                  <span>Far</span>
+                  <span class="depth-ramp"></span>
+                  <span>Near</span>
+                </div>
+              </div>
+              <p>
+                Each splat links into one of 256 depth-bucket lists in 64&nbsp;KB SRAM, sorting back-to-front
+                in a single linear pass.
+              </p>
+            </article>
 
-          <article class="explainer-card">
-            <div class="explainer-head">
-              <span class="explainer-num">04</span>
-              <h3>Dither-aware training + 512-byte I-cache loops</h3>
+            <article class="stage-card">
+              <div class="stage-top">
+                <span class="stage-num">03</span>
+                <span class="stage-meta" id="exp-meta-discs">no dither</span>
+              </div>
+              <h4 class="stage-title">Flat Opaque Discs</h4>
+              <div class="stage-frame">
+                <canvas id="exp-stage-discs" width="160" height="128" aria-label="Stage 3: Flat opaque circles without Bayer dithering"></canvas>
+              </div>
+              <p>
+                SuperFX <code>PLOT</code> can only overwrite opaque pixels. Drawing plain solid circles
+                turns smooth silhouettes chunky and blobby.
+              </p>
+            </article>
+
+            <article class="stage-card stage-final">
+              <div class="stage-top">
+                <span class="stage-num">04</span>
+                <span class="stage-meta" id="exp-meta-bayer">Mode 3 PLOT</span>
+              </div>
+              <h4 class="stage-title">Bayer-Dithered Gaussians</h4>
+              <div class="stage-frame">
+                <canvas id="exp-stage-bayer" width="160" height="128" aria-label="Stage 4: Final SNES Mode 3 Bayer-dithered Gaussians"></canvas>
+              </div>
+              <p>
+                Testing <code>(op&times;gauss)&gt;&gt;8 &gt; bayer4x4</code> per pixel turns opaque writes
+                into soft volumetric shading and translucent edges.
+              </p>
+            </article>
+          </div>
+        </div>
+
+        <!-- 2 & 3. Interactive Single-Splat Inspector + Back-to-Front Draw-Order Scrubber -->
+        <div class="labs-grid">
+          <!-- Single-Splat Inspector -->
+          <div class="panel lab-card">
+            <div class="panel-head">
+              <div>
+                <h3 class="panel-title">Single-Splat Dither Inspector</h3>
+                <p class="lab-sub">Drag opacity or hover the SNES pixels to see how one Gaussian dissolves.</p>
+              </div>
+              <span class="panel-note">1 splat</span>
             </div>
-            <p>
-              Scenes are trained with differentiable quantization and Bayer dithering so 252 palette
-              colors don't turn speckled, and every hot SuperFX loop is hand-packed under the chip's
-              512-byte instruction cache.
-            </p>
-          </article>
+
+            <div class="splat-trio">
+              <div class="splat-cell">
+                <div class="splat-box">
+                  <canvas id="exp-splat-gpu" width="192" height="192" aria-label="Smooth floating-point GPU Gaussian"></canvas>
+                </div>
+                <div class="splat-lbl">Smooth GPU</div>
+                <div class="splat-cap">FP32 alpha</div>
+              </div>
+
+              <div class="splat-op-arrow" aria-hidden="true">→</div>
+
+              <div class="splat-cell">
+                <div class="splat-box bayer-box">
+                  <div class="bayer-grid" id="exp-bayer-grid" aria-label="4 by 4 Bayer threshold matrix"></div>
+                </div>
+                <div class="splat-lbl">4&times;4 Bayer</div>
+                <div class="splat-cap">Thresholds 0–15</div>
+              </div>
+
+              <div class="splat-op-arrow" aria-hidden="true">→</div>
+
+              <div class="splat-cell">
+                <div class="splat-box plot-box">
+                  <canvas id="exp-splat-plot" width="192" height="192" aria-label="Actual SNES Mode 3 PLOT pixels"></canvas>
+                </div>
+                <div class="splat-lbl">SNES PLOT</div>
+                <div class="splat-cap">Opaque pixels</div>
+              </div>
+            </div>
+
+            <div class="lab-controls">
+              <div class="slider-row">
+                <label class="slider-label" for="exp-opacity-slider">
+                  <span>Opacity</span>
+                  <span class="mono gold" id="exp-opacity-val">75% (op=48/64)</span>
+                </label>
+                <input
+                  type="range"
+                  class="studio-range"
+                  id="exp-opacity-slider"
+                  min="0"
+                  max="64"
+                  step="1"
+                  value="48"
+                />
+              </div>
+
+              <div class="radius-row">
+                <span class="radius-label">LUT Radius</span>
+                <div class="segmented" id="exp-radius-group" role="group" aria-label="Splat radius">
+                  <button type="button" class="seg-btn" data-splat-r="4">r=4</button>
+                  <button type="button" class="seg-btn active" data-splat-r="7">r=7</button>
+                  <button type="button" class="seg-btn" data-splat-r="11">r=11</button>
+                  <button type="button" class="seg-btn" data-splat-r="15">r=15</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="lab-readout" id="exp-splat-formula">
+              <code>((48 × 64) &gt;&gt; 8) = 12 &gt; BAYER[0,0]=0 → PLOT</code>
+            </div>
+            <div class="lab-meta-row" id="exp-splat-stats"></div>
+          </div>
+
+          <!-- Back-to-Front Draw-Order Scrubber -->
+          <div class="panel lab-card">
+            <div class="panel-head">
+              <div>
+                <h3 class="panel-title">Back-to-Front Painter Scrubber</h3>
+                <p class="lab-sub">Walk the 256 SRAM buckets from farthest to nearest splat.</p>
+              </div>
+              <span class="panel-note" id="exp-bucket-range-label">far → near</span>
+            </div>
+
+            <div class="scrub-stage">
+              <canvas id="exp-scrub-canvas" width="160" height="128" aria-label="Progressive back-to-front SuperFX rendering canvas"></canvas>
+            </div>
+
+            <div class="bucket-hist-wrap">
+              <div class="bucket-hist-head">
+                <span>SRAM Z-Bucket Distribution</span>
+                <span class="mono">255 → 0</span>
+              </div>
+              <canvas id="exp-bucket-canvas" width="320" height="40" aria-label="Z-depth bucket histogram"></canvas>
+            </div>
+
+            <div class="scrub-controls">
+              <button type="button" class="play-btn" id="exp-scrub-play" aria-pressed="false">
+                <span class="play-icon" aria-hidden="true">▶</span>
+                <span>Play</span>
+              </button>
+              <input
+                type="range"
+                class="studio-range"
+                id="exp-scrub-range"
+                min="0"
+                max="1000"
+                step="1"
+                value="680"
+                aria-label="Back-to-front draw progress"
+              />
+            </div>
+
+            <div class="lab-meta-row" id="exp-scrub-readout"></div>
+          </div>
         </div>
 
         <div class="arch-card">

@@ -18,6 +18,7 @@ import {
   composeMode3Screen,
   bgr555ToHex,
 } from "./gsu3dgs.js";
+import { createVisualExplainer } from "./explainer.js";
 
 // Fallback measured SuperFX frame rates (overridden by rom_metrics.json when available)
 const DEFAULT_HW_FPS = [
@@ -57,6 +58,9 @@ const state = {
 };
 
 const scratch = createRenderScratch(2048, WIDTH, HEIGHT);
+const explainer = createVisualExplainer({
+  onSelectScene: (idx) => selectScene(idx),
+});
 
 const el = {
   canvas: document.getElementById("gsu-canvas"),
@@ -210,6 +214,10 @@ function renderFrameNow() {
 
   state.dirty = false;
   updateStatsUI();
+
+  if (!state.autoOrbit) {
+    explainer.setCamera(yawIdx, pitchIdx, state.camDist);
+  }
 }
 
 /* ---- Scene Bar & 256-Color Mode 3 Palette ---- */
@@ -294,6 +302,21 @@ function selectScene(idx) {
   syncControlsUI();
   buildCgramGrid();
   renderFrameNow();
+  if (state.autoOrbit) {
+    explainer.setScene(state.sceneIdx, {
+      yawIdx: 0,
+      pitchIdx: 0,
+      camDist: state.splatsFile.camDist,
+    });
+  } else {
+    const yawIdx = ((Math.round(state.yawFloat) % 256) + 256) % 256;
+    const pitchIdx = Math.max(-48, Math.min(48, Math.round(state.pitchFloat)));
+    explainer.setScene(state.sceneIdx, {
+      yawIdx,
+      pitchIdx,
+      camDist: state.camDist,
+    });
+  }
 }
 
 function resetCamera() {
@@ -915,6 +938,7 @@ async function init() {
     buildCgramGrid();
     syncControlsUI();
     renderFrameNow();
+    explainer.setData(state.splatsFile);
     el.loadingOverlay.classList.add("hidden");
     requestAnimationFrame(tick);
   } catch (err) {
