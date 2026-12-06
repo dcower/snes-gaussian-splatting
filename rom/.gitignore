@@ -1,0 +1,5 @@
+tools/cores/*.dylib
+tools/snes_runner
+out/*.ppm
+out/screenshots/
+*.o

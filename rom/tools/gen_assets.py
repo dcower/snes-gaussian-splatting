@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""Generate ROM LUTs (bit-exact with SPEC.md), 4bpp HUD font, and synthetic test splats.bin."""
+
+import argparse
+import hashlib
+import math
+import os
+import struct
+
+EXPECTED_SHA = {
+    "SIN_LUT": "e6ba60bf7f71eb7a",
+    "INV_Z_LUT": "0dd131111b1f0398",
+    "GAUSS_LUT": "5419c3686b4350ea",
+}
+
+BAYER4 = [
+    0, 8, 2, 10,
+    12, 4, 14, 6,
+    3, 11, 1, 9,
+    15, 7, 13, 5,
+]
+
+# Compact 8x8 monochrome bitmap font (ASCII 32..95, 64 glyphs), 1 byte/row MSB-left
+FONT_8X8 = {
+    ' ': [0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00],
+    '!': [0x18,0x18,0x18,0x18,0x18,0x00,0x18,0x00],
+    '"': [0x6C,0x6C,0x24,0x00,0x00,0x00,0x00,0x00],
+    '#': [0x24,0x7E,0x24,0x24,0x7E,0x24,0x00,0x00],
+    '$': [0x18,0x3E,0x58,0x3C,0x1A,0x7C,0x18,0x00],
+    '%': [0x62,0x64,0x08,0x10,0x26,0x46,0x00,0x00],
+    '&': [0x38,0x44,0x38,0x4A,0x44,0x3A,0x00,0x00],
+    "'": [0x18,0x18,0x10,0x00,0x00,0x00,0x00,0x00],
+    '(': [0x0C,0x18,0x30,0x30,0x30,0x18,0x0C,0x00],
+    ')': [0x30,0x18,0x0C,0x0C,0x0C,0x18,0x30,0x00],
+    '*': [0x00,0x66,0x3C,0xFF,0x3C,0x66,0x00,0x00],
+    '+': [0x00,0x18,0x18,0x7E,0x18,0x18,0x00,0x00],
+    ',': [0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x30],
+    '-': [0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00],
+    '.': [0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x00],
+    '/': [0x02,0x04,0x08,0x10,0x20,0x40,0x00,0x00],
+    '0': [0x3C,0x66,0x6E,0x76,0x66,0x66,0x3C,0x00],
+    '1': [0x18,0x38,0x18,0x18,0x18,0x18,0x7E,0x00],
+    '2': [0x3C,0x66,0x06,0x1C,0x30,0x60,0x7E,0x00],
+    '3': [0x3C,0x66,0x06,0x1C,0x06,0x66,0x3C,0x00],
+    '4': [0x0C,0x1C,0x3C,0x6C,0x7E,0x0C,0x0C,0x00],
+    '5': [0x7E,0x60,0x7C,0x06,0x06,0x66,0x3C,0x00],
+    '6': [0x3C,0x60,0x7C,0x66,0x66,0x66,0x3C,0x00],
+    '7': [0x7E,0x66,0x0C,0x18,0x18,0x18,0x18,0x00],
+    '8': [0x3C,0x66,0x66,0x3C,0x66,0x66,0x3C,0x00],
+    '9': [0x3C,0x66,0x66,0x3E,0x06,0x0C,0x38,0x00],
+    ':': [0x00,0x18,0x18,0x00,0x18,0x18,0x00,0x00],
+    ';': [0x00,0x18,0x18,0x00,0x18,0x18,0x30,0x00],
+    '<': [0x06,0x0C,0x18,0x30,0x18,0x0C,0x06,0x00],
+    '=': [0x00,0x00,0x7E,0x00,0x7E,0x00,0x00,0x00],
+    '>': [0x60,0x30,0x18,0x0C,0x18,0x30,0x60,0x00],
+    '?': [0x3C,0x66,0x06,0x0C,0x18,0x00,0x18,0x00],
+    '@': [0x3C,0x66,0x6E,0x6A,0x6E,0x60,0x3C,0x00],
+    'A': [0x18,0x3C,0x66,0x66,0x7E,0x66,0x66,0x00],
+    'B': [0x7C,0x66,0x66,0x7C,0x66,0x66,0x7C,0x00],
+    'C': [0x3C,0x66,0x60,0x60,0x60,0x66,0x3C,0x00],
+    'D': [0x78,0x6C,0x66,0x66,0x66,0x6C,0x78,0x00],
+    'E': [0x7E,0x60,0x60,0x78,0x60,0x60,0x7E,0x00],
+    'F': [0x7E,0x60,0x60,0x78,0x60,0x60,0x60,0x00],
+    'G': [0x3C,0x66,0x60,0x6E,0x66,0x66,0x3E,0x00],
+    'H': [0x66,0x66,0x66,0x7E,0x66,0x66,0x66,0x00],
+    'I': [0x3C,0x18,0x18,0x18,0x18,0x18,0x3C,0x00],
+    'J': [0x1E,0x0C,0x0C,0x0C,0x6C,0x6C,0x38,0x00],
+    'K': [0x66,0x6C,0x78,0x70,0x78,0x6C,0x66,0x00],
+    'L': [0x60,0x60,0x60,0x60,0x60,0x60,0x7E,0x00],
+    'M': [0x63,0x77,0x7F,0x6B,0x63,0x63,0x63,0x00],
+    'N': [0x66,0x76,0x7E,0x7E,0x6E,0x66,0x66,0x00],
+    'O': [0x3C,0x66,0x66,0x66,0x66,0x66,0x3C,0x00],
+    'P': [0x7C,0x66,0x66,0x7C,0x60,0x60,0x60,0x00],
+    'Q': [0x3C,0x66,0x66,0x66,0x6A,0x6C,0x36,0x00],
+    'R': [0x7C,0x66,0x66,0x7C,0x6C,0x66,0x66,0x00],
+    'S': [0x3C,0x66,0x60,0x3C,0x06,0x66,0x3C,0x00],
+    'T': [0x7E,0x18,0x18,0x18,0x18,0x18,0x18,0x00],
+    'U': [0x66,0x66,0x66,0x66,0x66,0x66,0x3C,0x00],
+    'V': [0x66,0x66,0x66,0x66,0x66,0x3C,0x18,0x00],
+    'W': [0x63,0x63,0x63,0x6B,0x7F,0x77,0x63,0x00],
+    'X': [0x66,0x66,0x3C,0x18,0x3C,0x66,0x66,0x00],
+    'Y': [0x66,0x66,0x66,0x3C,0x18,0x18,0x18,0x00],
+    'Z': [0x7E,0x06,0x0C,0x18,0x30,0x60,0x7E,0x00],
+    '[': [0x3C,0x30,0x30,0x30,0x30,0x30,0x3C,0x00],
+    '\\': [0x40,0x20,0x10,0x08,0x04,0x02,0x00,0x00],
+    ']': [0x3C,0x0C,0x0C,0x0C,0x0C,0x0C,0x3C,0x00],
+    '^': [0x18,0x3C,0x66,0x00,0x00,0x00,0x00,0x00],
+    '_': [0x00,0x00,0x00,0x00,0x00,0x00,0x7E,0x00],
+}
+
+
+def generate_luts(out_path: str) -> None:
+    sin_lut = [int(round(math.sin(i * 2.0 * math.pi / 256.0) * 32767.0)) for i in range(256)]
+    inv_z_lut = [
+        min(32767, int(round(128.0 * 65536.0 / (8192.0 + i * 128.0 + 64.0))))
+        for i in range(256)
+    ]
+
+    sin_bytes = struct.pack("<256h", *sin_lut)
+    inv_z_bytes = struct.pack("<256h", *inv_z_lut)
+
+    # GAUSS_LUT for r = 1..15, concatenated
+    gauss_chunks = []
+    gauss_offsets = [0]  # r = 0 unused
+    base_off = 0x0440  # $41:0440 start of GAUSS_DATA
+    cur_off = base_off
+    for r in range(1, 16):
+        gauss_offsets.append(cur_off)
+        r_eff = r + 0.5
+        r_eff2 = r_eff * r_eff
+        chunk = bytearray()
+        for dy in range(-r, r + 1):
+            for dx in range(-r, r + 1):
+                d2 = dx * dx + dy * dy
+                if d2 > r_eff2:
+                    g = 0
+                else:
+                    g = int(round(64.0 * math.exp(-2.0 * d2 / r_eff2)))
+                    g = max(0, min(64, g))
+                chunk.append(g)
+        gauss_chunks.append(bytes(chunk))
+        cur_off += len(chunk)
+
+    gauss_bytes = b"".join(gauss_chunks)
+    assert len(gauss_bytes) == 5455, f"Unexpected GAUSS_LUT len: {len(gauss_bytes)}"
+
+    # Verify canonical SHA-256 prefixes against SPEC.md / @snes-ml
+    for name, data in [
+        ("SIN_LUT", sin_bytes),
+        ("INV_Z_LUT", inv_z_bytes),
+        ("GAUSS_LUT", gauss_bytes),
+    ]:
+        h = hashlib.sha256(data).hexdigest()[:16]
+        exp = EXPECTED_SHA[name]
+        assert h == exp, f"{name} SHA-256 mismatch: got {h}, expected {exp}"
+        print(f"Verified {name} SHA-256 prefix: {h} (EXACT MATCH)")
+
+    # Layout in Bank $41:
+    # $0000..$01FF (512B): SIN_LUT[256] (int16 LE)
+    # $0200..$03FF (512B): INV_Z_LUT[256] (int16 LE)
+    # $0400..$041F ( 32B): GAUSS_OFF[16] (uint16 LE, byte addr in $41)
+    # $0420..$043F ( 32B): BAYER4_DUP[4][8] (each row duplicated twice for branchless load)
+    # $0440..$198E (5455B): GAUSS_DATA (r=1..15)
+    bayer_dup = bytearray()
+    for row in range(4):
+        rvals = BAYER4[row * 4 : row * 4 + 4]
+        bayer_dup.extend(rvals)
+        bayer_dup.extend(rvals)
+
+    blob = bytearray()
+    blob.extend(sin_bytes)                           # $0000 (512B)
+    blob.extend(inv_z_bytes)                         # $0200 (512B)
+    blob.extend(struct.pack("<16H", *gauss_offsets)) # $0400 (32B)
+    blob.extend(bayer_dup)                           # $0420 (32B)
+    assert len(blob) == base_off
+    blob.extend(gauss_bytes)                         # $0440 (5455B)
+
+    with open(out_path, "wb") as f:
+        f.write(blob)
+    print(f"Wrote {out_path} ({len(blob)} bytes)")
+
+
+def generate_hud_font(out_path: str) -> None:
+    """Generate 128 SNES 4bpp tiles (32 bytes/tile = 4096 bytes):
+    - Tiles 0..63: ASCII 32..95 in color 1 (white) with color 3 subtle shadow? Actually clean color 1!
+    - Tiles 64..127: ASCII 32..95 in color 2 (gold accent) + border tiles!
+    """
+    out = bytearray()
+    for color_idx in (1, 2):
+        for code in range(32, 96):
+            ch = chr(code)
+            rows = FONT_8X8.get(ch, [0] * 8)
+            # SNES 4bpp tile: 16 bytes for planes 0,1 interleaved, then 16 bytes for planes 2,3
+            bp01 = bytearray()
+            bp23 = bytearray(16)
+            for y in range(8):
+                bits = rows[y]
+                p0 = bits if (color_idx & 1) else 0
+                p1 = bits if (color_idx & 2) else 0
+                bp01.append(p0)
+                bp01.append(p1)
+            out.extend(bp01)
+            out.extend(bp23)
+    # Add 4 extra border/frame tiles (tiles 128..131) in color 3 (gray)
+    # 128: horizontal top/bottom line, 129: vertical left/right line, 130: solid dot, 131: blank
+    extras = [
+        [0x00,0x00,0x00,0xFF,0x00,0x00,0x00,0x00], # 128: horiz rule
+        [0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18], # 129: vert rule
+        [0x00,0x00,0x3C,0x3C,0x3C,0x3C,0x00,0x00], # 130: corner dot
+        [0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00], # 131: blank
+    ]
+    for rows in extras:
+        bp01 = bytearray()
+        for y in range(8):
+            bp01.append(rows[y])
+            bp01.append(rows[y])  # color 3 = plane0 | plane1
+        out.extend(bp01)
+        out.extend(bytearray(16))
+
+    with open(out_path, "wb") as f:
+        f.write(out)
+    print(f"Wrote {out_path} ({len(out)} bytes, {len(out)//32} tiles)")
+
+
+def rgb8_to_bgr555(r: int, g: int, b: int) -> int:
+    return ((b >> 3) << 10) | ((g >> 3) << 5) | (r >> 3)
+
+
+def generate_synthetic_splats(out_path: str) -> None:
+    """Generate a 2-scene synthetic SPLATS.BIN matching SPEC.md for initial bringup & bit-exact tests."""
+    scenes = []
+
+    # Scene 0: Colorful 3D Torus (512 splats)
+    pal0 = [0] * 256
+    pal0[0] = rgb8_to_bgr555(10, 14, 28)   # deep midnight blue bg
+    pal0[1] = 0x7FFF                        # white HUD
+    pal0[2] = 0x03FF                        # gold HUD
+    pal0[3] = 0x39CE                        # gray HUD
+    for i in range(4, 256):
+        t = (i - 4) / 251.0
+        r = int(127.5 + 127.5 * math.sin(2 * math.pi * t))
+        g = int(127.5 + 127.5 * math.sin(2 * math.pi * t + 2.094))
+        b = int(127.5 + 127.5 * math.sin(2 * math.pi * t + 4.188))
+        pal0[i] = rgb8_to_bgr555(r, g, b)
+
+    splats0 = []
+    R_maj, R_min = 0.58, 0.24
+    nu, nv = 32, 16
+    for iu in range(nu):
+        u = 2.0 * math.pi * iu / nu
+        for iv in range(nv):
+            v = 2.0 * math.pi * iv / nv
+            x = (R_maj + R_min * math.cos(v)) * math.cos(u)
+            y = R_min * math.sin(v)
+            z = (R_maj + R_min * math.cos(v)) * math.sin(u)
+            # Tilt slightly so default yaw=0,pitch=0 shows 3D shape
+            yt = y * math.cos(0.45) - z * math.sin(0.45)
+            zt = y * math.sin(0.45) + z * math.cos(0.45)
+            col = 4 + int(((iu / nu + 0.25 * iv / nv) % 1.0) * 251)
+            op = 48 + (iv % 4) * 5
+            rad = int(round(0.11 * 8192))
+            splats0.append((
+                int(round(x * 16384)),
+                int(round(yt * 16384)),
+                int(round(zt * 16384)),
+                rad,
+                col,
+                min(64, op),
+                0,
+            ))
+    scenes.append(("TEST TORUS", pal0[0], pal0, splats0))
+
+    # Scene 1: 3D Star/Cube Cluster (768 splats)
+    pal1 = [0] * 256
+    pal1[0] = rgb8_to_bgr555(16, 10, 24)
+    pal1[1] = 0x7FFF
+    pal1[2] = 0x03FF
+    pal1[3] = 0x39CE
+    for i in range(4, 256):
+        t = (i - 4) / 251.0
+        r = int(min(255, 60 + 195 * t))
+        g = int(min(255, 180 * math.sin(math.pi * t) + 60))
+        b = int(min(255, 255 * (1.0 - 0.7 * t)))
+        pal1[i] = rgb8_to_bgr555(r, g, b)
+
+    splats1 = []
+    # Fibonacci sphere + 3 axis rings (768 splats)
+    n_sph = 576
+    golden = math.pi * (3.0 - math.sqrt(5.0))
+    for i in range(n_sph):
+        yy = 1.0 - (i / float(n_sph - 1)) * 2.0
+        rr = math.sqrt(max(0.0, 1.0 - yy * yy))
+        th = golden * i
+        x = math.cos(th) * rr * 0.65
+        y = yy * 0.65
+        z = math.sin(th) * rr * 0.65
+        col = 4 + int(((yy * 0.5 + 0.5)) * 251)
+        splats1.append((
+            int(round(x * 16384)),
+            int(round(y * 16384)),
+            int(round(z * 16384)),
+            int(round(0.095 * 8192)),
+            col,
+            56,
+            0,
+        ))
+    for k in range(192):
+        ang = 2.0 * math.pi * k / 192.0
+        x = math.cos(ang) * 0.88
+        y = math.sin(ang) * 0.25
+        z = math.sin(ang) * 0.88
+        col = 4 + int((k / 192.0) * 251)
+        splats1.append((
+            int(round(x * 16384)),
+            int(round(y * 16384)),
+            int(round(z * 16384)),
+            int(round(0.08 * 8192)),
+            col,
+            60,
+            0,
+        ))
+    scenes.append(("TEST PLANET", pal1[0], pal1, splats1))
+
+    # Pack SPLATS.BIN v1
+    header_size = 16 + len(scenes) * 32
+    cur_off = header_size
+    dir_entries = []
+    data_blobs = []
+    for name, bg, pal, splats in scenes:
+        pal_off = cur_off
+        pal_bytes = struct.pack("<256H", *pal)
+        cur_off += len(pal_bytes)
+        spl_off = cur_off
+        spl_bytes = b"".join(struct.pack("<hhhhBBH", *s) for s in splats)
+        cur_off += len(spl_bytes)
+        name_b = name.encode("ascii")[:16].ljust(16, b"\x00")
+        dir_entries.append(struct.pack("<16sHHIII", name_b, len(splats), bg, pal_off, spl_off, 0))
+        data_blobs.append(pal_bytes + spl_bytes)
+
+    hdr = struct.pack("<4sHHHHHH", b"3DGS", 1, len(scenes), 160, 128, 128, 20480)
+    out = hdr + b"".join(dir_entries) + b"".join(data_blobs)
+    with open(out_path, "wb") as f:
+        f.write(out)
+    print(f"Wrote synthetic {out_path} ({len(out)} bytes, {len(scenes)} scenes)")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out-dir", default="snes-superfx-3dgs/rom/out")
+    args = ap.parse_args()
+    os.makedirs(args.out_dir, exist_ok=True)
+    generate_luts(os.path.join(args.out_dir, "luts.bin"))
+    generate_hud_font(os.path.join(args.out_dir, "hud_font.bin"))
+    generate_synthetic_splats(os.path.join(args.out_dir, "test_splats.bin"))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,98 @@
+{
+  "audit": {
+    "title": "SNES SUPERFX 3DGS",
+    "rom_bytes": 262144,
+    "sram_kb": 64,
+    "map_mode": "0x20",
+    "cart_type": "0x15",
+    "checksum": "0x901D",
+    "complement": "0x6FE2",
+    "checksum_valid": true,
+    "gsu2_opcodes": {
+      "CACHE (0x02)": 8,
+      "FMULT (0x9F)": 16,
+      "PLOT (0x4C)": 8,
+      "COLOR (0x4E)": 2,
+      "HIB (0xC0)": 12,
+      "LOOP (0x3C)": 4,
+      "STOP (0x00)": 639
+    },
+    "icache_blocks_bytes": {
+      "block0_init_cam": 207,
+      "block1_transform_sort": 328,
+      "block2_raster_plot": 397
+    }
+  },
+  "tests": {
+    "scene0_front_bsnes": {
+      "mae_rgb888": 0.0,
+      "max_abs_diff": 0,
+      "exact_rgb888_px": 20480,
+      "exact_rgb555_px": 20480,
+      "total_px": 20480,
+      "exact_rgb555_pct": 100.0
+    },
+    "scene0_front_snes9x": {
+      "mae_rgb888": 0.04373372395833333,
+      "max_abs_diff": 2,
+      "exact_rgb888_px": 18339,
+      "exact_rgb555_px": 20480,
+      "total_px": 20480,
+      "exact_rgb555_pct": 100.0,
+      "vblanks": 177,
+      "gsu_frames": 25,
+      "last_frame_vbl": 7,
+      "yaw": 0,
+      "pitch": 0,
+      "scene": 0,
+      "visible_splats": 512,
+      "measured_fps": 8.49,
+      "vblanks_per_frame": 7.08
+    },
+    "scene0_orbit": {
+      "yaw": 30,
+      "pitch": 8,
+      "mae_rgb888": 0.05340169270833333,
+      "max_abs_diff": 2,
+      "exact_rgb888_px": 17969,
+      "exact_rgb555_px": 20480,
+      "total_px": 20480,
+      "exact_rgb555_pct": 100.0
+    },
+    "scene1_front_bsnes": {
+      "mae_rgb888": 0.0,
+      "max_abs_diff": 0,
+      "exact_rgb888_px": 20480,
+      "exact_rgb555_px": 20480,
+      "total_px": 20480,
+      "exact_rgb555_pct": 100.0
+    },
+    "scene1_front_snes9x": {
+      "mae_rgb888": 0.068212890625,
+      "max_abs_diff": 2,
+      "exact_rgb888_px": 17296,
+      "exact_rgb555_px": 20480,
+      "total_px": 20480,
+      "exact_rgb555_pct": 100.0,
+      "vblanks": 217,
+      "gsu_frames": 25,
+      "last_frame_vbl": 8,
+      "yaw": 0,
+      "pitch": 0,
+      "scene": 1,
+      "visible_splats": 768,
+      "measured_fps": 6.92,
+      "vblanks_per_frame": 8.68
+    },
+    "scene1_orbit": {
+      "yaw": 235,
+      "pitch": 8,
+      "mae_rgb888": 0.06839192708333333,
+      "max_abs_diff": 2,
+      "exact_rgb888_px": 17173,
+      "exact_rgb555_px": 20480,
+      "total_px": 20480,
+      "exact_rgb555_pct": 100.0
+    }
+  }
+}
