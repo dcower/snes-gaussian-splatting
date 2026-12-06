@@ -355,11 +355,12 @@ def render_vfx_scene_indices(
         na = len(sc.splats)
         nb = len(sc_b.splats)
         nm = max(na, nb)
+        sin_v = SIN_LUT[phase]
         t_q15 = (32767 - COS_LUT[phase]) >> 1
         u = t_q15 >> 7
         use_b = 1 if u >= 128 else 0
-        flash = 1 if (116 <= u <= 139) else 0
-        arc_k = SIN_LUT[phase] >> 1
+        arc_k = sin_v >> 1
+        shrink_k = fmult_rol(sin_v, sin_v)
         active_pal_scene = next_idx if use_b else scene_idx
 
         ia = 0
@@ -377,7 +378,8 @@ def render_vfx_scene_indices(
             xm = to_int16(spa.x + fmult_rol(to_int16(spb.x - spa.x), t_q15))
             ym = to_int16(spa.y + fmult_rol(to_int16(spb.y - spa.y), t_q15))
             zm = to_int16(spa.z + fmult_rol(to_int16(spb.z - spa.z), t_q15))
-            rn = to_int16(spa.radius_q13 + fmult_rol(to_int16(spb.radius_q13 - spa.radius_q13), t_q15))
+            rad_lerp = to_int16(spa.radius_q13 + fmult_rol(to_int16(spb.radius_q13 - spa.radius_q13), t_q15))
+            rn = to_int16(rad_lerp - fmult(rad_lerp, shrink_k))
 
             xn = to_int16(xm + fmult(zm, arc_k))
             zn = to_int16(zm - fmult(xm, arc_k))
@@ -388,15 +390,6 @@ def render_vfx_scene_indices(
             else:
                 cidx = spa.color_idx
                 op = spa.opacity_q6
-
-            if flash:
-                tag = (i + u) & 3
-                if tag == 0:
-                    cidx = 1
-                    op = 64
-                elif tag == 1:
-                    cidx = 2
-                    op = 64
 
             mod_splats.append((xn, ym, zn, rn, cidx, op, i & 15))
     else:

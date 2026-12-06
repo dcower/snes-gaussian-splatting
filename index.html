@@ -275,7 +275,7 @@
               <strong>6&times; the clock</strong> plus three hardware superpowers: 16&times;16
               fixed-point <code>FMULT</code> for 3D rotation, a hardware <code>PLOT</code> unit that
               packs pixels into 8bpp bitplanes automatically, and a <strong>512-byte instruction cache</strong>
-              that keeps the hot rendering loops running at full speed—pushing real hardware to <strong>6–8&nbsp;FPS</strong>.
+              that keeps the hot rendering loops running at full speed—pushing real hardware to <strong>6.3–8.6&nbsp;FPS</strong> (and up to <strong>30&nbsp;FPS</strong> in Point Cloud mode).
             </p>
           </div>
         </div>
@@ -407,9 +407,9 @@
               <h3 class="rot-title">Wait — isn't rotating 1,500 3D points crazy expensive?</h3>
               <p class="rot-lede">
                 Not on a 21.47&nbsp;MHz SuperFX. Rotating, projecting, culling, and bucket-sorting every splat takes only
-                <strong>~10–12&nbsp;ms</strong> (~10% of the frame). Filling overlapping Bayer-dithered discs takes
-                <strong>~100&nbsp;ms</strong>—which is why pressing <code>X</code> (Point Cloud) jumps straight from
-                ~7–8&nbsp;FPS to <strong>13–16&nbsp;FPS</strong>.
+                <strong>~6–9&nbsp;ms</strong> (~6% of the frame). Filling overlapping Bayer-dithered discs takes
+                <strong>~90–115&nbsp;ms</strong>—which is why pressing <code>X</code> (Point Cloud) jumps straight from
+                ~6.3–8.6&nbsp;FPS to <strong>12–30&nbsp;FPS</strong>.
               </p>
             </div>
             <div class="rot-head-right">
@@ -555,20 +555,20 @@
                 <h4>Pixel fill dominates—not 3D math</h4>
               </div>
               <p id="rot-card3-copy">
-                Filling hundreds of overlapping Bayer-dithered discs pixel by pixel burns ~100&nbsp;ms of each frame,
-                dwarfing the ~10&nbsp;ms transform pass. Skip the disc loop with <code>X</code> (Point Cloud) and
-                framerate jumps to <strong>13–16&nbsp;FPS</strong>—while a stock 3.58&nbsp;MHz SNES without a
+                Filling hundreds of overlapping Bayer-dithered discs pixel by pixel burns ~90–115&nbsp;ms of each frame,
+                dwarfing the ~6–9&nbsp;ms transform pass. Skip the disc loop with <code>X</code> (Point Cloud) and
+                framerate jumps to <strong>12–30&nbsp;FPS</strong>—while a stock 3.58&nbsp;MHz SNES without a
                 16&times;16 multiplier would burn <strong>200+&nbsp;ms</strong> rotating 1,500 points before drawing a
                 single pixel.
               </p>
               <div class="rot-speed-mini" aria-label="Framerate comparison across render modes">
                 <div class="rot-speed-row is-fast">
                   <span>SuperFX Point Cloud (<code>X</code>)</span>
-                  <strong class="mono" id="rot-mini-pts">~13.3 FPS</strong>
+                  <strong class="mono" id="rot-mini-pts">~18.4 FPS</strong>
                 </div>
                 <div class="rot-speed-row is-gaus">
                   <span>SuperFX Gaussian Blend</span>
-                  <strong class="mono" id="rot-mini-gaus">6.8 FPS</strong>
+                  <strong class="mono" id="rot-mini-gaus">6.7 FPS</strong>
                 </div>
                 <div class="rot-speed-row is-stock">
                   <span>Stock 3.58 MHz SNES</span>
@@ -798,40 +798,40 @@
             <div class="icache-bars">
               <div class="icache-row">
                 <div class="icache-meta">
-                  <span class="icache-name">Block 0 · Clear frame &amp; camera matrix</span>
-                  <span class="icache-bytes" id="icache-b0-val">207 / 512 B</span>
+                  <span class="icache-name">Block 0 · Dirty clear &amp; camera matrix</span>
+                  <span class="icache-bytes" id="icache-b0-val">372 / 512 B</span>
                 </div>
                 <div class="icache-track">
-                  <div class="icache-fill b0" id="icache-b0-fill" style="width: 40.4%"></div>
+                  <div class="icache-fill b0" id="icache-b0-fill" style="width: 72.7%"></div>
                 </div>
                 <div class="icache-sub">
-                  Clears the framebuffer and sort buckets, loads the Bayer table, and builds the rotation matrix.
+                  Copies INV_Z to Cart SRAM once, clears only the dirty 2D tile box &amp; occupied depth buckets, and builds the camera rotation matrix.
                 </div>
               </div>
 
               <div class="icache-row">
                 <div class="icache-meta">
                   <span class="icache-name">Block 1 · Project &amp; bucket sort</span>
-                  <span class="icache-bytes" id="icache-b1-val">328 / 512 B</span>
+                  <span class="icache-bytes" id="icache-b1-val">444 / 512 B</span>
                 </div>
                 <div class="icache-track">
-                  <div class="icache-fill b1" id="icache-b1-fill" style="width: 64.1%"></div>
+                  <div class="icache-fill b1" id="icache-b1-fill" style="width: 86.7%"></div>
                 </div>
                 <div class="icache-sub">
-                  Streams splats from ROM, rotates and projects them using a reciprocal Z table, and links each splat into a depth bucket.
+                  Linear-streams splats from ROM with zero bank switches, projects via SRAM INV_Z, tracks dirty bounds, and links depth buckets.
                 </div>
               </div>
 
               <div class="icache-row">
                 <div class="icache-meta">
                   <span class="icache-name">Block 2 · Bayer dither &amp; PLOT</span>
-                  <span class="icache-bytes" id="icache-b2-val">454 / 512 B</span>
+                  <span class="icache-bytes" id="icache-b2-val">510 / 512 B</span>
                 </div>
                 <div class="icache-track">
-                  <div class="icache-fill b2" id="icache-b2-fill" style="width: 88.7%"></div>
+                  <div class="icache-fill b2" id="icache-b2-fill" style="width: 99.6%"></div>
                 </div>
                 <div class="icache-sub">
-                  Walks buckets back-to-front, clips bounding boxes, and runs an unrolled Bayer dither loop straight into hardware <code>PLOT</code>.
+                  Walks occupied buckets with pre-divided Bayer thresholds, dead-corner skip, 1-cycle solid-core bursts, and unrolled hardware <code>PLOT</code>.
                 </div>
               </div>
             </div>
@@ -966,7 +966,7 @@
             </div>
             <div class="gif-info">
               <div class="gif-title"><span>01</span> Vision Pro</div>
-              <div class="gif-stats">1,016 splats · 6.8 FPS</div>
+              <div class="gif-stats">1,016 splats · 6.7 FPS (18.4 PTS)</div>
             </div>
           </article>
 
@@ -976,7 +976,7 @@
             </div>
             <div class="gif-info">
               <div class="gif-title"><span>02</span> Iced Boba</div>
-              <div class="gif-stats">764 splats · 7.3 FPS</div>
+              <div class="gif-stats">764 splats · 7.5 FPS (30.1 PTS)</div>
             </div>
           </article>
 
@@ -986,7 +986,7 @@
             </div>
             <div class="gif-info">
               <div class="gif-title"><span>03</span> Mario</div>
-              <div class="gif-stats">1,532 splats · 6.8 FPS</div>
+              <div class="gif-stats">1,532 splats · 6.3 FPS (12.2 PTS)</div>
             </div>
           </article>
 
@@ -996,7 +996,7 @@
             </div>
             <div class="gif-info">
               <div class="gif-title"><span>04</span> Link</div>
-              <div class="gif-stats">1,496 splats · 8.0 FPS</div>
+              <div class="gif-stats">1,496 splats · 8.6 FPS (15.0 PTS)</div>
             </div>
           </article>
         </div>

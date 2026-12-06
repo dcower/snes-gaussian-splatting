@@ -23,7 +23,8 @@ import {
 } from "./gsu3dgs.js";
 
 const SCENE_LABELS = ["Vision Pro", "Iced Boba", "Mario", "Link"];
-const DEFAULT_SCENE_GAUS_FPS = [6.79, 7.29, 6.79, 7.95];
+const DEFAULT_SCENE_GAUS_FPS = [6.68, 7.51, 6.27, 8.59];
+const DEFAULT_SCENE_PTS_FPS = [18.44, 30.05, 12.23, 15.02];
 
 // Perceptual Far (deep indigo) -> Mid (violet/amber) -> Near (bright gold) ramp in ABGR32
 function buildDepthRampRgba() {
@@ -902,16 +903,16 @@ export function createVisualExplainer({ onSelectScene, onInspectAssembly } = {})
     const gausFps = local.hwGausFps[local.sceneIdx] || DEFAULT_SCENE_GAUS_FPS[local.sceneIdx] || 6.8;
 
     // Grounded SuperFX GSU-2 (21.47 MHz) cycle budget from rom/src/gsu_3dgs.asm:
-    // ~170 cycles/splat (~7.8 us/splat) for 12B ROM read, 8-FMULT rotate, 3-FMULT project, cull, & bucket link.
-    const rotMs = Math.max(4, Math.round(n * 0.0078));
-    const dmaMs = 36; // 5 ms FB clear + 2x10 KB VRAM DMA & VBlank sync
+    // ~130 cycles/splat (~6.1 us/splat) for zero-ROMBR ROM stream, 8-FMULT rotate, SRAM INV_Z project, cull, & bucket link.
+    const rotMs = Math.max(4, Math.round(n * 0.0061));
+    const dmaMs = local.sceneIdx === 2 ? 33 : 19; // dirty 2D tile-box clear + adaptive 1-VBlank (<=10 cols) / 2-VBlank VRAM DMA
     const gausTotalMs = Math.round(1000 / gausFps);
     const gausRasterMs = Math.max(45, gausTotalMs - rotMs - dmaMs);
 
-    // Point Cloud (X) skips the Gaussian disc loop (plots 2x2 center dots)
-    const ptsRasterMs = Math.round(12 + n * 0.010);
-    const ptsTotalMs = rotMs + ptsRasterMs + dmaMs;
-    const ptsFps = 1000 / ptsTotalMs;
+    // Point Cloud (X) skips the Gaussian disc loop (dedicated Block 10 2x2 center-dot PLOT)
+    const ptsFps = DEFAULT_SCENE_PTS_FPS[local.sceneIdx] || (1000 / (rotMs + Math.round(10 + n * 0.008) + dmaMs));
+    const ptsTotalMs = Math.round(1000 / ptsFps);
+    const ptsRasterMs = Math.max(6, ptsTotalMs - rotMs - dmaMs);
 
     // Stock 3.58 MHz SNES 5A22 CPU (no 16x16 multiply, no hardware PLOT bitplane packer)
     const stockRotMs = Math.round(n * 0.155);

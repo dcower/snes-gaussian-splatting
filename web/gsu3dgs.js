@@ -748,16 +748,17 @@ export function renderSceneIndices(scene, opts = {}) {
       outCount++;
     }
   } else if (vfxMode === 6) {
-    // Mode 6: MORPH — 3D particle morph between Scene A and Scene B + stardust flash
+    // Mode 6: MORPH — natural-color 3D particle morph between Scene A and Scene B
     const scB = nextScene || scene;
     const nB = scB.numSplats;
     const nM = Math.max(nA, nB);
+    const sinV = SIN_LUT[phase];
     const tQ15 = (32767 - COS_LUT[phase]) >> 1;
     const u = tQ15 >> 7;
     morphU = u;
     const useB = u >= 128 ? 1 : 0;
-    const flash = u >= 116 && u <= 139 ? 1 : 0;
-    const arcK = SIN_LUT[phase] >> 1;
+    const arcK = sinV >> 1;
+    const shrinkK = fmultRol(sinV, sinV);
     activePaletteSceneIdx = useB ? scB.index : scene.index;
 
     const bXs = scB.xs;
@@ -791,23 +792,14 @@ export function renderSceneIndices(scene, opts = {}) {
       const xm = toInt16(ax + fmultRol(toInt16(bx - ax), tQ15));
       const ym = toInt16(ay + fmultRol(toInt16(by - ay), tQ15));
       const zm = toInt16(az + fmultRol(toInt16(bz - az), tQ15));
-      const rn = toInt16(ar + fmultRol(toInt16(br - ar), tQ15));
+      const radLerp = toInt16(ar + fmultRol(toInt16(br - ar), tQ15));
+      const rn = toInt16(radLerp - fmult(radLerp, shrinkK));
 
       const xn = toInt16(xm + fmult(zm, arcK));
       const zn = toInt16(zm - fmult(xm, arcK));
 
-      let cidx = useB ? bc : ac;
-      let op = useB ? bo : ao;
-      if (flash) {
-        const tag = (i + u) & 3;
-        if (tag === 0) {
-          cidx = 1;
-          op = 64;
-        } else if (tag === 1) {
-          cidx = 2;
-          op = 64;
-        }
-      }
+      const cidx = useB ? bc : ac;
+      const op = useB ? bo : ao;
 
       vfxX[outCount] = xn;
       vfxY[outCount] = ym;

@@ -160,6 +160,114 @@ def generate_luts(out_path: str) -> None:
     print(f"Wrote {out_path} ({len(blob)} bytes)")
 
 
+def generate_speed_luts(out_path: str) -> None:
+    """Generate Bank $41:$3000..$55FF (9,728 B) zero-quality-loss speed LUTs:
+      $41:3000..$381F (2,080 B): THRESH_BAYER_DUP[65][32] — bytes 0..6 = exact g > T <=> ((op*g)>>8) > BAYER4,
+                                                            byte 7 = s_band (0=none, 1..21)
+      $41:3820..$383F (   32 B): ROW_ID_OFF[16] (u16 LE)  — start row_id for radius r=1..15
+      $41:4000..$55FF (5,632 B): SPAN_PACKED[22][256]     — (k << 4) | nz_pad per (s_band=0..21, row_id=0..254)
+                                                            where nz_pad in 0..15, k = s_rad+1 in {0, 2..15} (solid_w >= 3)
+    """
+    # 1. THRESH_BAYER_DUP[65][32] (bytes 0..6 = duplicated Bayer thresholds; byte 7 = s_band 0..21!)
+    row_max_b = [max(BAYER4[row * 4 : row * 4 + 4]) for row in range(4)]
+    assert row_max_b == [10, 14, 11, 15]
+    thresh_blob = bytearray()
+    for op in range(65):
+        for row in range(4):
+            for col in range(7):
+                b = BAYER4[row * 4 + (col & 3)]
+                if op == 0:
+                    t = 255
+                else:
+                    min_g = (256 * (b + 1) + op - 1) // op
+                    t = min(255, min_g - 1)
+                for g in range(65):
+                    assert (g > t) == (((op * g) >> 8) > b), f"THRESH mismatch op={op} b={b} g={g} t={t}"
+                thresh_blob.append(t)
+            bmax = row_max_b[row]
+            t_solid = 255 if op == 0 else min(255, ((256 * (bmax + 1) + op - 1) // op) - 1)
+            if t_solid >= 64:
+                s_band = 0
+            else:
+                assert 43 <= t_solid <= 63, f"Unexpected t_solid={t_solid}"
+                s_band = (t_solid - 43) + 1
+            thresh_blob.append(s_band)
+    assert len(thresh_blob) == 65 * 32
+
+    # 2. Reconstruct exact GAUSS_DATA rows to build R_META[16] (gauss_off:u16, row_id_off:u16) & SPAN_PACKED[22][256]
+    r_meta = bytearray(16 * 4)  # r=0 unused
+    all_rows: list[tuple[int, int, list[int], int]] = []
+
+    cur_gauss_off = 0x0440
+    cur_row_id = 0
+    for r in range(1, 16):
+        struct.pack_into("<HH", r_meta, r * 4, cur_gauss_off, cur_row_id)
+        r_eff = r + 0.5
+        r_eff2 = r_eff * r_eff
+        stride = 2 * r + 1
+        for dy in range(-r, r + 1):
+            g_vals = []
+            for dx in range(-r, r + 1):
+                d2 = dx * dx + dy * dy
+                if d2 > r_eff2:
+                    g = 0
+                else:
+                    g = max(0, min(64, int(round(64.0 * math.exp(-2.0 * d2 / r_eff2)))))
+                g_vals.append(g)
+            nz_indices = [i for i, g in enumerate(g_vals) if g > 0]
+            assert nz_indices
+            nz_pad = nz_indices[0]
+            nz_w = nz_indices[-1] - nz_pad + 1
+            assert nz_indices[-1] == stride - 1 - nz_pad
+            assert all(g_vals[i] > 0 for i in range(nz_pad, nz_pad + nz_w))
+            assert all(g_vals[i] == 0 for i in range(0, nz_pad))
+            assert all(g_vals[i] == 0 for i in range(nz_pad + nz_w, stride))
+            assert 0 <= nz_pad <= 15
+            all_rows.append((r, dy, g_vals, nz_pad))
+            cur_gauss_off += stride
+            cur_row_id += 1
+    assert cur_row_id == 255
+    assert cur_gauss_off == 0x0440 + 5455
+
+    # 3. SPAN_PACKED[22][256] at $41:4000..$55FF
+    # Page 0 (s_band=0): k=0, low nibble = nz_pad
+    # Pages 1..21 (s_band=1..21 -> t_solid=43..63): high nibble = k (s_rad+1 if s_rad>=1, else 0), low nibble = nz_pad
+    span_packed = bytearray()
+    for s_band in range(22):
+        page = bytearray(256)
+        for rid, (r, dy, g_vals, nz_pad) in enumerate(all_rows):
+            k = 0
+            if s_band > 0:
+                t_solid = 42 + s_band
+                if g_vals[r] > t_solid:
+                    s_rad = 0
+                    while s_rad + 1 <= r and g_vals[r + s_rad + 1] > t_solid:
+                        s_rad += 1
+                    # Only emit 3-zone solid core when solid_w = 2*s_rad + 1 >= 5 (guaranteed net cycle win!)
+                    if s_rad >= 2:
+                        k = s_rad + 1
+                        assert 3 <= k <= 15
+                        for dx in range(-s_rad, s_rad + 1):
+                            assert g_vals[r + dx] > t_solid
+                        assert r - s_rad >= nz_pad
+            page[rid] = (k << 4) | nz_pad
+        span_packed.extend(page)
+    assert len(span_packed) == 22 * 256
+
+    # Assemble exact Bank $41:$3000..$55FF layout
+    blob = bytearray()
+    blob.extend(thresh_blob)                                 # +$0000 ($3000..$381F, 2080 B)
+    blob.extend(r_meta)                                      # +$0820 ($3820..$385F,   64 B)
+    blob.extend(bytes(0x1000 - len(blob)))                   # pad to +$1000 ($4000)
+    assert len(blob) == 0x1000
+    blob.extend(span_packed)                                 # +$1000 ($4000..$55FF, 5632 B)
+    assert len(blob) == 0x2600
+
+    with open(out_path, "wb") as f:
+        f.write(blob)
+    print(f"Wrote {out_path} ({len(blob)} bytes, verified 100% bit-exact THRESH + 1-byte SPAN_PACKED)")
+
+
 def encode_4bpp_tile(pixel_rows: list[str]) -> bytes:
     """Encode an 8x8 hex-char grid ('.'=0, '1'-'9','A'-'F'=1..15) into a 32-byte SNES 4bpp tile."""
     assert len(pixel_rows) == 8, f"Expected 8 rows, got {len(pixel_rows)}"
@@ -957,6 +1065,7 @@ def main() -> None:
     args = ap.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
     generate_luts(os.path.join(args.out_dir, "luts.bin"))
+    generate_speed_luts(os.path.join(args.out_dir, "speed_luts.bin"))
     generate_hud_font(os.path.join(args.out_dir, "hud_font.bin"))
     generate_synthetic_splats(os.path.join(args.out_dir, "test_splats.bin"))
 

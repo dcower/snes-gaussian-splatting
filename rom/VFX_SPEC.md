@@ -88,7 +88,7 @@ For every index `c in 0..255`:
 | `3` | `FX:WOBBL` | `Wobble` | 3D jelly wave displacement on `(x, y)` + breathing splat radius |
 | `4` | `FX:SHATR` | `Shatter` | Radial explosion + helical swirl + shard shrink & magnetic reassemble |
 | `5` | `FX:SLICE` | `Slice` | Animated MRI Y-clipping plane with laser white/gold cut-edge glow |
-| `6` | `FX:MORPH` | `Morph` | 3D particle morph between Scene A and `(scene + 1) % N` + stardust flash |
+| `6` | `FX:MORPH` | `Morph` | Natural-color 3D particle morph between Scene A and `(scene + 1) % N` with vortex radius tightening |
 
 ---
 
@@ -200,11 +200,12 @@ Total emitted splats: `N_M = max(N_A, N_B)`.
 
 Per-frame morph scalars:
 ```python
+sin_v = SIN_LUT[vfx_phase & 255]                  # [-32767, +32767]
 t_q15 = (32767 - COS_LUT[vfx_phase & 255]) >> 1   # [0, 32767]: 0=Scene A, 32767=Scene B
 u = t_q15 >> 7                                    # [0, 255]
 use_b = 1 if u >= 128 else 0                      # Active CGRAM palette = Scene B iff use_b == 1!
-flash = 1 if (116 <= u <= 139) else 0             # Midpoint golden stardust phase flash!
-arc_k = SIN_LUT[vfx_phase & 255] >> 1             # [-16384, +16383]: peak swirl at midpoint, 0 at ends!
+arc_k = sin_v >> 1                                # [-16384, +16383]: peak swirl at midpoint, 0 at ends!
+shrink_k = fmult_rol(sin_v, sin_v)                # [0, 32766]: sin^2(phase) organic particle tightening at peak!
 ```
 Per splat `i = 0 .. N_M - 1`:
 Let `spA = sceneA.splats[i % N_A]` and `spB = sceneB.splats[i % N_B]`:
@@ -212,7 +213,8 @@ Let `spA = sceneA.splats[i % N_A]` and `spB = sceneB.splats[i % N_B]`:
 xm = to_int16(spA.x + fmult_rol(to_int16(spB.x - spA.x), t_q15))
 ym = to_int16(spA.y + fmult_rol(to_int16(spB.y - spA.y), t_q15))
 zm = to_int16(spA.z + fmult_rol(to_int16(spB.z - spA.z), t_q15))
-rad_new = to_int16(spA.radius_q13 + fmult_rol(to_int16(spB.radius_q13 - spA.radius_q13), t_q15))
+rad_lerp = to_int16(spA.radius_q13 + fmult_rol(to_int16(spB.radius_q13 - spA.radius_q13), t_q15))
+rad_new = to_int16(rad_lerp - fmult(rad_lerp, shrink_k))
 
 x_new = to_int16(xm + fmult(zm, arc_k))
 y_new = ym
@@ -224,15 +226,6 @@ if use_b:
 else:
     color_idx = spA.color_idx
     opacity_q6 = spA.opacity_q6
-
-if flash:
-    tag = (i + u) & 3
-    if tag == 0:
-        color_idx = 1      # Laser White stardust sparkle
-        opacity_q6 = 64
-    elif tag == 1:
-        color_idx = 2      # Laser Gold stardust sparkle
-        opacity_q6 = 64
 ```
 - **Active Palette Rule for `MORPH`**: Whenever `vfx_mode == 6` and `use_b == 1`, display CGRAM uses **`next_scene`'s 256-color palette** (swapped atomically during VBlank buffer flip on SNES, zero flash!). Whenever `use_b == 0` (or `vfx_mode != 6`), display CGRAM uses **`cur_scene`'s 256-color palette**.
 
@@ -241,19 +234,21 @@ if flash:
 ## 5. SNES ROM Memory Map & HUD Layout
 
 - **GSU-2 I-Cache Blocks (Bank `$01`, every block strictly `<= 512 B`)**:
-  - `Block 0` (`$01:8000`): `GsuMain` — Init, Clear FB/Buckets, Camera `R`, VFX Uniforms & Dispatch
-  - `Block 1` (`$01:8200`): `GsuTransform` — **Original `FX: OFF` Transform/Sort (100% untouched!)**
-  - `Block 2` (`$01:8400`): `GsuRasterize` — **Original Back-to-Front Gaussian/PTS Rasterizer (100% untouched!)**
-  - `Block 3` (`$01:8600`): `GsuVfxRelight` -> `!VFX_BUF` (`$70:9400`)
-  - `Block 4` (`$01:8800`): `GsuVfxTwist` -> `!VFX_BUF`
-  - `Block 5` (`$01:8A00`): `GsuVfxWobble` -> `!VFX_BUF`
-  - `Block 6` (`$01:8C00`): `GsuVfxShatter` -> `!VFX_BUF`
-  - `Block 7` (`$01:8E00`): `GsuVfxSlice` -> `!VFX_BUF`
-  - `Block 8` (`$01:9000`): `GsuVfxMorph` -> `!VFX_BUF`
-  - `Block 9` (`$01:9200`): `GsuXformSram` — Transform/Project/Sort from `!VFX_BUF` -> `GsuRasterize`
+  - `Block 0` (`$01:8000`): `GsuMain` — Init, One-Time `INV_Z_LUT` -> SRAM Copy (`$70:F400`), Dirty 2D Tile-Box FB Clear, Dirty Bucket Clear, Camera `R` & Dispatch (`372 / 512 B`)
+  - `Block 1` (`$01:8200`): `GsuTransform` — Zero-ROMBR Linear-Stream `FX: OFF` Transform/Project/Dirty-Bounds/Sort (`444 / 512 B`, `0.000000` MAE!)
+  - `Block 2` (`$01:8400`): `GsuRasterize` — Pre-Divided `THRESH_BAYER_DUP` + 3-Zone Solid-Core `PLOT` Back-to-Front Gaussian Rasterizer (`510 / 512 B`, `0.000000` MAE!)
+  - `Block 3` (`$01:8600`): `GsuVfxRelight` -> `!VFX_BUF` (`$70:9400`, `279 / 512 B`)
+  - `Block 4` (`$01:8800`): `GsuVfxTwist` -> `!VFX_BUF` (`206 / 512 B`)
+  - `Block 5` (`$01:8A00`): `GsuVfxWobble` -> `!VFX_BUF` (`199 / 512 B`)
+  - `Block 6` (`$01:8C00`): `GsuVfxShatter` -> `!VFX_BUF` (`218 / 512 B`)
+  - `Block 7` (`$01:8E00`): `GsuVfxSlice` -> `!VFX_BUF` (`174 / 512 B`)
+  - `Block 8` (`$01:9000`): `GsuVfxMorph` -> `!VFX_BUF` (`345 / 512 B`, natural-color particle vortex!)
+  - `Block 9` (`$01:9200`): `GsuXformSram` — Transform/Project/Dirty-Bounds/Sort from `!VFX_BUF` -> `GsuFinalize` (`431 / 512 B`)
+  - `Block 10` (`$01:9400`): `GsuFinalize` + `GsuRasterPts` — Dirty-Tile Bounds Finalizer + Dedicated Point-Cloud Rasterizer (`283 / 512 B`)
 - **Bank `$41` LUT & Remap Layout**:
   - `$41:0000..$198E`: Original `luts.bin` (`SIN_LUT`, `INV_Z_LUT`, `GAUSS_OFF`, `BAYER4_DUP`, `GAUSS_DATA`) — **100% unchanged offsets!**
   - `$41:2000..$2FFF`: `LIGHT_REMAP` (`4 × 1024 B`; each scene slot has `DEEP_SHADOW[256]` at `+$000`, `MID_SHADOW[256]` at `+$100`, `HIGHLIGHT[256]` at `+$200`).
+  - `$41:3000..$55FF`: `speed_luts.bin` (`9,728 B`): `THRESH_BAYER_DUP[65][32]` (`$3000..$381F`), `R_META_OFF[16]` (`$3820..$385F`), and `SPAN_PACKED[22][256]` (`$4000..$55FF`).
 - **WRAM Telemetry (`$7E:0010..$7E:003F`)**:
   - `$3E`: `VFX_MODE` (`0..6`, boot `0`)
   - `$40`: `VFX_PHASE` (`0..255`, boot `0`)

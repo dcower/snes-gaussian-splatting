@@ -65,6 +65,13 @@ lorom
 !WANT_PAL_SC = $54      ; scene index palette wanted on next display flip
 !ACT_PALOFF  = $56      ; active palette offset for BuildHdmaPalTables
 !ACT_PALBANK = $58      ; active palette bank for BuildHdmaPalTables
+!BUF_A_MINTX = $5A      ; dirty min tile col currently in VRAM Buffer A (0..19; 20=empty)
+!BUF_A_MAXTX = $5C      ; dirty max tile col currently in VRAM Buffer A (0..19; -1=empty)
+!BUF_B_MINTX = $5E      ; dirty min tile col currently in VRAM Buffer B (0..19; 20=empty)
+!BUF_B_MAXTX = $60      ; dirty max tile col currently in VRAM Buffer B (0..19; -1=empty)
+!DMA_MINTX   = $62      ; start tile col for current frame's VRAM DMA
+!DMA_NCOLS   = $64      ; number of tile cols to DMA (0..20; <=10 fits in 1 VBlank!)
+!DMA_C1      = $66      ; Chunk 1 column count when DMA_NCOLS > 10
 !HUD_ROW_BUF = $0300    ; 64-byte (32-tile) staging buffer in WRAM for HUD DMA
 !SCENE_PAL12 = $0340    ; 24-byte copy of active scene CGRAM 4..15 for HDMA restore
 !HDMA_CH1    = $0400    ; 64B WRAM HDMA table for CGRAM 4..6 (Channel 1)
@@ -309,6 +316,20 @@ Reset:
     lda #$81
     sta $4200
 
+    ; ---- Initialize SuperFX SRAM one-time INV_Z_LUT copy & full-frame dirty state ----
+    rep #$20
+    lda #$0000
+    sta $700090              ; V_INVZ_RDY = 0 (Block 0 copies INV_Z_LUT once on Frame 0!)
+    sta $700092              ; V_MIN_Z = 0
+    sta $700096              ; V_MIN_TX = 0
+    sta $70009A              ; V_MIN_TY = 0
+    lda.w #255
+    sta $700094              ; V_MAX_Z = 255
+    lda.w #19
+    sta $700098              ; V_MAX_TX = 19
+    lda.w #15
+    sta $70009C              ; V_MAX_TY = 15
+
     ; ---- Render First Frame at exact (yaw=0, pitch=0) BEFORE unblanking ----
     jsr LaunchGsuFrame
 
@@ -331,7 +352,17 @@ Reset:
     lda #$01
     sta $420B
 
+    ; Seed double-buffer dirty column trackers (Buffer A has Frame 0; Buffer B is all-zero!)
     rep #$20
+    lda $700096
+    sta !BUF_A_MINTX
+    lda $700098
+    sta !BUF_A_MAXTX
+    lda.w #20
+    sta !BUF_B_MINTX
+    lda #$FFFF
+    sta !BUF_B_MAXTX
+
     lda #$0001
     sta !VR_BUF_IDX          ; next frame renders to Buffer B ($3000)
     inc !TEL_FRAMES
@@ -394,14 +425,25 @@ MainLoop:
     sta !PREV_VBL
     jsr LaunchGsuFrame
 
-    ; Pre-build HUD stats row in WRAM before Chunk 2 DMA flips the display!
+    ; Compute dirty column range for target VRAM buffer (<=10 cols -> 1 VBlank DMA!)
+    jsr ComputeDirtyDma
+
+    ; Pre-build HUD stats row in WRAM before DMA flips the display!
     rep #$20
     inc !TEL_FRAMES
     lda !TEL_VBLANKS
     sec
     sbc !PREV_VBL
+    ldx !DMA_NCOLS
+    cpx.w #11
+    bcc .dma_1vbl
     clc
-    adc #$0002               ; +2 VBlanks for upcoming 2-chunk DMA
+    adc #$0002               ; +2 VBlanks for 2-chunk DMA (11..20 cols)
+    bra .vbl_set
+.dma_1vbl:
+    clc
+    adc #$0001               ; +1 VBlank for single-chunk dirty DMA (<=10 cols)!
+.vbl_set:
     sta !TEL_LASTVBL
     cmp #$0001
     bcs .vbl_nz
@@ -488,7 +530,96 @@ LaunchGsuFrame:
     rts
 
 ; ============================================================================
-; DmaFramebufferAndSwap: 2 x 10,240B V-IRQ blanked DMA + instant buffer flip!
+; ComputeDirtyDma: Union current frame's dirty X tile cols ($70:0096..98) with
+; the target VRAM buffer's previous dirty cols -> !DMA_MINTX, !DMA_NCOLS (0..20)
+; ============================================================================
+ComputeDirtyDma:
+    rep #$20
+    lda $700096              ; cur_min_tx (0..19; 20 if empty)
+    sta !TMP0
+    lda $700098              ; cur_max_tx (0..19; $FFFF if empty)
+    sta !TMP1
+
+    lda !VR_BUF_IDX
+    bne .cd_buf_b
+    lda !BUF_A_MINTX
+    sta !TMP2
+    lda !BUF_A_MAXTX
+    sta !TMP3
+    lda !TMP0 : sta !BUF_A_MINTX
+    lda !TMP1 : sta !BUF_A_MAXTX
+    bra .cd_union
+.cd_buf_b:
+    lda !BUF_B_MINTX
+    sta !TMP2
+    lda !BUF_B_MAXTX
+    sta !TMP3
+    lda !TMP0 : sta !BUF_B_MINTX
+    lda !TMP1 : sta !BUF_B_MAXTX
+
+.cd_union:
+    ; dma_min = min(cur_min, old_min)
+    lda !TMP0
+    cmp !TMP2
+    bcc .cd_min_ok
+    lda !TMP2
+.cd_min_ok:
+    sta !DMA_MINTX
+
+    ; dma_max = signed max(cur_max, old_max) -> A
+    lda !TMP1
+    bpl .cd_cur_pos
+    lda !TMP3                ; cur is empty (-1) -> take old_max
+    bra .cd_have_max
+.cd_cur_pos:
+    lda !TMP3
+    bmi .cd_take_cur         ; old is empty (-1) -> take cur_max
+    lda !TMP1
+    cmp !TMP3
+    bcs .cd_have_max
+    lda !TMP3
+    bra .cd_have_max
+.cd_take_cur:
+    lda !TMP1
+.cd_have_max:
+    bmi .cd_empty
+    sec
+    sbc !DMA_MINTX
+    bmi .cd_empty
+    inc a
+    sta !DMA_NCOLS
+    rts
+.cd_empty:
+    stz !DMA_MINTX
+    stz !DMA_NCOLS
+    rts
+
+; ============================================================================
+; DmaDirtyCols: DMA A columns (1..10) starting at column X into VRAM buffer !TMP0
+; ============================================================================
+DmaDirtyCols:
+    rep #$20
+    xba : asl a : asl a      ; A = n_cols * 1024 bytes ($0400..$2800)
+    sta $4305
+    txa
+    xba : asl a              ; A = start_col * 512 VRAM words ($0000..$2600)
+    clc : adc !TMP0
+    sta $2116
+    txa
+    xba : asl a : asl a      ; A = start_col * 1024 SRAM bytes
+    clc : adc #$0400
+    sta $4302
+    lda #$1801
+    sta $4300
+    sep #$20
+    lda #$80 : sta $2115
+    lda #$70 : sta $4304
+    lda #$01 : sta $420B
+    rts
+
+; ============================================================================
+; DmaFramebufferAndSwap: Adaptive 1-VBlank (<=10 cols) or 2-VBlank (>10 cols)
+; V-IRQ blanked dirty-column DMA + instant double-buffer flip!
 ; ============================================================================
 DmaFramebufferAndSwap:
     rep #$20
@@ -501,25 +632,30 @@ DmaFramebufferAndSwap:
 .have_dst:
     sta !TMP0
 
-    ; ---- Chunk 1: 10,240 bytes ($70:0400 -> VRAM TMP0) ----
+    ; Fast path: <= 10 dirty tile cols (<= 10,240B) fits in ONE SINGLE VBlank!!
+    lda !DMA_NCOLS
+    cmp.w #11
+    bcs .two_chunks
+
     jsr WaitLine208Blank
-    sep #$20
-    lda #$80
-    sta $2115
     rep #$20
-    lda !TMP0
-    sta $2116
-    lda #$1801
-    sta $4300
-    lda #$0400
-    sta $4302
-    lda #$2800
-    sta $4305
-    sep #$20
-    lda #$70
-    sta $4304
-    lda #$01
-    sta $420B
+    lda !DMA_NCOLS
+    beq .do_flip_and_hud
+    ldx !DMA_MINTX
+    jsr DmaDirtyCols
+    bra .do_flip_and_hud
+
+.two_chunks:
+    ; Split 11..20 dirty cols evenly into 2 chunks (each <= 10 cols <= 10,240B)
+    lsr a
+    sta !DMA_C1              ; Chunk 1 = DMA_NCOLS >> 1 (5..10 cols)
+
+    ; ---- Chunk 1 ----
+    jsr WaitLine208Blank
+    rep #$20
+    lda !DMA_C1
+    ldx !DMA_MINTX
+    jsr DmaDirtyCols
     ; Load HUD CGRAM 4..15 while still blanked (~scanline 8) so Header renders in full 16 colors!
     ldx #HudHdmaPal
     jsr DmaCgram12ForcedBlank
@@ -527,8 +663,8 @@ DmaFramebufferAndSwap:
     lda #$0F
     sta $2100
 
-    ; During Chunk-1 active frame: restore Scene CGRAM 4..15 across scanlines 35..46 (1 color/H-Blank),
-    ; then reload HUD CGRAM 4..15 across scanlines 177..188 (before Footer y=190)!
+    ; During Chunk-1 active frame: restore Scene CGRAM 4..15 across scanlines 35..46,
+    ; then reload HUD CGRAM 4..15 across scanlines 177..188!
     rep #$20
     lda.w #34
     jsr WaitScanlineIrq
@@ -540,29 +676,19 @@ DmaFramebufferAndSwap:
     ldx #HudHdmaPal
     jsr HBlankLoadCgram12
 
-    ; ---- Chunk 2: 10,240 bytes ($70:2C00 -> VRAM TMP0 + $1400) + Swap + HUD ----
+    ; ---- Chunk 2: remaining (DMA_NCOLS - DMA_C1) cols + Swap + HUD ----
     jsr WaitLine208Blank
-    sep #$20
-    lda #$80
-    sta $2115
     rep #$20
-    lda !TMP0
-    clc
-    adc #$1400
-    sta $2116
-    lda #$1801
-    sta $4300
-    lda #$2C00
-    sta $4302
-    lda #$2800
-    sta $4305
-    sep #$20
-    lda #$70
-    sta $4304
-    lda #$01
-    sta $420B
+    lda !DMA_MINTX
+    clc : adc !DMA_C1
+    tax                      ; start_col2 = DMA_MINTX + DMA_C1
+    lda !DMA_NCOLS
+    sec : sbc !DMA_C1        ; n_cols2 = DMA_NCOLS - DMA_C1 (6..10 cols)
+    jsr DmaDirtyCols
 
+.do_flip_and_hud:
     ; Flip display buffer, sync VFX telemetry & atomic MORPH palette swap while still blanked!
+    sep #$20
     lda !VR_BUF_IDX
     bne .show_buf_b
     lda #$60
@@ -1631,6 +1757,10 @@ incsrc "gsu_3dgs.asm"
 ; ============================================================================
 org $028000
     incbin "../out/luts.bin"
+
+; Bank $02:$B000 (File $13000 = GSU Linear Bank $41:$3000): Speed LUTs (THRESH + 3-Zone ROW_META/SOLID_W)
+org $02B000
+    incbin "../out/speed_luts.bin"
 
 ; ============================================================================
 ; Bank $04..$07 (File $20000..$3FFFF = GSU Linear Banks $42..$43): SPLATS.BIN

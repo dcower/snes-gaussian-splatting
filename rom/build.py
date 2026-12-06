@@ -193,6 +193,7 @@ def build_rom(splats_path: str, out_sfc: str, scene_filter: str | None = None) -
         ("Cache Block 7 (VFX Slice)", "GsuVfxSlice", "GsuBlock7End"),
         ("Cache Block 8 (VFX Morph)", "GsuVfxMorph", "GsuBlock8End"),
         ("Cache Block 9 (Transform SRAM)", "GsuXformSram", "GsuBlock9End"),
+        ("Cache Block 10 (Finalize/PTS)", "GsuFinalize", "GsuBlock10End"),
     ]:
         if start_lbl in syms and end_lbl in syms:
             sz = syms[end_lbl][1] - syms[start_lbl][1]

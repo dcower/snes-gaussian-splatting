@@ -23,12 +23,12 @@ import {
 import { createVisualExplainer } from "./explainer.js";
 import { createSnesCodeTour } from "./code_tour.js";
 
-// Fallback measured SuperFX frame rates (overridden by rom_metrics.json when available)
+// Real cycle-accurate bsnes SuperFX GSU-2 measured frame rates (NTSC 60.0988 Hz)
 const DEFAULT_HW_FPS = [
-  { gaus: 6.79, pts: 12.97 }, // Vision Pro
-  { gaus: 7.29, pts: 13.80 }, // Iced Boba
-  { gaus: 6.79, pts: 10.33 }, // Mario
-  { gaus: 7.95, pts: 11.65 }, // Link
+  { gaus: 6.68, pts: 18.44 }, // Vision Pro (1,016 splats)
+  { gaus: 7.51, pts: 30.05 }, // Iced Boba (764 splats — locked 2-VBlank 30 FPS PTS!)
+  { gaus: 6.27, pts: 12.23 }, // Mario (1,532 splats)
+  { gaus: 8.59, pts: 15.02 }, // Link (1,496 splats — locked 7-VBl GAUS / 4-VBl PTS)
 ];
 
 const SCENE_LABELS = ["Vision Pro", "Iced Boba", "Mario", "Link"];

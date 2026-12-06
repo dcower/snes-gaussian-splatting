@@ -105,16 +105,8 @@ def main() -> None:
                     best_i = i
             pick_idx = best_i
         elif label == "MORPH":
-            # Pick peak mid-flight golden stardust transition frame!
-            best_i = int(len(arrs) * pick_frac)
-            best_score = -1
-            for i, a in enumerate(arrs):
-                vp = a[48:176, 48:208]
-                score = int(((vp[:, :, 0] > 240) & (vp[:, :, 1] > 240) & (vp[:, :, 2] < 80)).sum())
-                if score > best_score:
-                    best_score = score
-                    best_i = i
-            pick_idx = best_i if best_score > 60 else int(len(arrs) * pick_frac)
+            # Pick a clean mid-flight swirl frame near the midpoint (~35% through segment)
+            pick_idx = min(len(arrs) - 1, max(0, int(round((len(arrs) - 1) * pick_frac))))
         else:
             pick_idx = min(len(arrs) - 1, max(0, int(round((len(arrs) - 1) * pick_frac))))
 

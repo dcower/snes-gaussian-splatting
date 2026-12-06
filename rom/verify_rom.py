@@ -64,7 +64,7 @@ def audit_rom_binary(sfc_path: Path, sym_path: Path | None) -> dict:
     sram_kb = (1 << exp_ram_code) if exp_ram_code > 0 else 0
     assert sram_kb <= 128, f"SRAM {sram_kb}KB exceeds 128KB GSU-2 limit"
 
-    gsu_code = rom[0x08000:0x09400]
+    gsu_code = rom[0x08000:0x09600]
     opcode_counts = {
         "CACHE (0x02)": gsu_code.count(0x02),
         "FMULT (0x9F)": gsu_code.count(0x9F),
@@ -101,6 +101,7 @@ def audit_rom_binary(sfc_path: Path, sym_path: Path | None) -> dict:
             ("block7_vfx_slice", "GsuVfxSlice", "GsuBlock7End"),
             ("block8_vfx_morph", "GsuVfxMorph", "GsuBlock8End"),
             ("block9_transform_sram", "GsuXformSram", "GsuBlock9End"),
+            ("block10_finalize_pts", "GsuFinalize", "GsuBlock10End"),
         ]:
             if s_lbl in syms and e_lbl in syms:
                 sz = syms[e_lbl][1] - syms[s_lbl][1]

@@ -3,16 +3,17 @@
 ; with 6 Real-Time Programmable 3DGS VFX Geometry Shaders (VFX_SPEC.md v1)
 ; ============================================================================
 ; Every GSU-2 code block is strictly <= 512 bytes (100% I-cache resident!):
-;   - Block 0 ($01:8000): GsuMain       — Init, Clear FB/Buckets, Camera R, VFX Dispatch
-;   - Block 1 ($01:8200): GsuTransform  — Original FX:OFF Transform/Sort (100% untouched!)
-;   - Block 2 ($01:8400): GsuRasterize  — Original Back-to-Front Gaussian/PTS Rasterizer
+;   - Block 0 ($01:8000): GsuMain       — Init, One-Time INV_Z Copy, Dirty Clear, Cam R, Dispatch
+;   - Block 1 ($01:8200): GsuTransform  — Zero-ROMBR Linear-Stream FX:OFF Transform & Bounds
+;   - Block 2 ($01:8400): GsuRasterize  — THRESH_LUT + 3-Zone Row-Span + Zero-Waste Gaussian Rasterizer
 ;   - Block 3 ($01:8600): GsuVfxRelight — 5-5-5 Normal Unpack + Orbiting 3D Light + LIGHT_REMAP
 ;   - Block 4 ($01:8800): GsuVfxTwist   — 3D Tornado Helix Twist via SIN_LUT + FMULT;ROL
 ;   - Block 5 ($01:8A00): GsuVfxWobble  — 3D Jelly Wave + Organic Breathing Scale
 ;   - Block 6 ($01:8C00): GsuVfxShatter — Radial Explosion + Helical Swirl + Shard Shrink
 ;   - Block 7 ($01:8E00): GsuVfxSlice   — Hologram MRI Y-Clip Plane + White/Gold Laser Edge
-;   - Block 8 ($01:9000): GsuVfxMorph   — 3D Particle Scene Morph (A <-> B) + Stardust Flash
-;   - Block 9 ($01:9200): GsuXformSram  — Transform/Project/Sort from SRAM !VFX_BUF
+;   - Block 8 ($01:9000): GsuVfxMorph   — Natural-Color 3D Particle Scene Morph (A <-> B)
+;   - Block 9 ($01:9200): GsuXformSram  — Transform/Project/Sort/Bounds from SRAM !VFX_BUF
+;   - Block 10 ($01:9400): GsuFinalize  — Dirty-Tile Bounds Finalizer + Point-Cloud Rasterizer
 ; ============================================================================
 
 ; ---- Cart SRAM Variables ($70:0000..$70:01FF, RAMBR = $00, LMS/SMS even) ----
@@ -73,10 +74,33 @@
 !V_CNTA      = $008C    ; Scene A wrap counter (MORPH)
 !V_CNTB      = $008E    ; Scene B wrap counter (MORPH)
 
+; ---- Zero-Quality-Loss Speedup State ($70:0090..$70:00BF) ----
+!V_INVZ_RDY  = $0090    ; 1 once INV_Z_LUT (512B) is copied into SRAM !INV_Z_SRAM
+!V_MIN_Z     = $0092    ; prev/cur min occupied depth bucket (0..255)
+!V_MAX_Z     = $0094    ; prev/cur max occupied depth bucket (0..255)
+!V_MIN_TX    = $0096    ; prev/cur min dirty tile column (0..19; 20 if empty)
+!V_MAX_TX    = $0098    ; prev/cur max dirty tile column (0..19; -1 if empty)
+!V_MIN_TY    = $009A    ; prev/cur min dirty tile row (0..15; 16 if empty)
+!V_MAX_TY    = $009C    ; prev/cur max dirty tile row (0..15; -1 if empty)
+!V_X_MM      = $009E    ; packed (max_x+32)<<8 | (min_x+32), init $00FF
+!V_Y_MM      = $00A0    ; packed (max_y+32)<<8 | (min_y+32), init $00FF
+!V_Z_MM      = $00A2    ; packed (max_z)<<8 | (min_z), init $00FF
+!V_TH_BX     = $00A6    ; !THRESH_LUT + (op << 5) + bx_off
+!V_SPAN_EN   = $00A8    ; 1 iff r_px >= 2 and unclipped X (enables SPAN_PACKED)
+!V_TH_OP     = $00AA    ; !THRESH_LUT + (op << 5)
+!V_SX        = $00AC    ; temp sx during GsuTransform/GsuXformSram
+!V_TH_ROW    = $00AE    ; !THRESH_LUT + (op << 5) + (bayer_row << 3)
+!V_ROW_ID    = $00B0    ; current (r, dy) row_id in 0..254
+!V_WL        = $00B2    ; symmetric left/right dither width for 3-zone solid row
+!V_G_RIGHT   = $00B4    ; gauss row offset for Zone 3 right dither
+!V_SOLID_W   = $00BA    ; solid core pixel count (2*k - 1 >= 3)
+!V_END_BKT   = $00BE    ; min_z * 2 stop bound for bucket walk
+
 !BUCKET_HEAD = $0200    ; 256 x u16 ($0200..$03FF)
 !FB_BASE     = $0400    ; SCBR=$01: 160x128 8bpp = 20,480B ($0400..$53FF)
 !PROJ_BASE   = $5400    ; up to 2048 x 8B ($5400..$93FF)
 !VFX_BUF     = $9400    ; up to 2048 x 12B ($9400..$F3FF)
+!INV_Z_SRAM  = $F400    ; 256 x i16 SRAM copy of INV_Z_LUT ($F400..$F5FF)
 
 ; ---- ROM Bank $41 LUT offsets ----
 !LUT_BANK    = $41
@@ -85,6 +109,9 @@
 !GAUSS_OFF   = $0400    ; 16 x u16
 !BAYER_ROM   = $0420    ; 32B duplicated Bayer4x4
 !LIGHT_REMAP = $2000    ; 4 x 1024B per-scene (3x256B + 256B pad)
+!THRESH_LUT  = $3000    ; 65 x 32B pre-divided THRESH_BAYER_DUP (byte 7 = s_band)
+!R_META_OFF  = $3820    ; 16 x 4B: (gauss_off:u16, row_id_off:u16) for r=1..15
+!SPAN_PACKED = $4000    ; 22 x 256B: (k << 4) | nz_pad per (s_band=0..21, row_id)
 
 ; ============================================================================
 ; CACHE BLOCK 0 ($01:8000 .. <= $01:81FF): Init, Clear FB/Buckets, Camera R, Dispatch
@@ -100,43 +127,77 @@ GsuMain:
     ibt r0, #!LUT_BANK
     romb                    ; ROMBR = $41
 
-    ; 1. Copy 32-byte BAYER4_DUP from $41:0420 -> SRAM $70:0050
-    iwt r14, #!BAYER_ROM
-    ibt r3, #!V_BAYER_DUP
-    ibt r12, #32
+    ; 1. One-time copy of INV_Z_LUT (512B) from $41:0200 -> Cart SRAM $70:F400!
+    lms r0, (!V_INVZ_RDY)
+    moves r0, r0
+    bne .invz_ready : nop
+    iwt r14, #!INV_Z_LUT
+    iwt r3, #!INV_Z_SRAM
+    iwt r12, #256
     move r13, r15
-.copy_bayer:
-    getb
-    inc r14
-    stb (r3)
-    inc r3
-    loop
-    nop
+.copy_invz:
+    getb : inc r14 : getbh : inc r14
+    stw (r3) : inc r3 : inc r3
+    loop : nop
+    ibt r0, #1
+    sms (!V_INVZ_RDY), r0
+.invz_ready:
 
-    ; 2. Fast-clear 20,480B framebuffer ($0400..$53FF) = 2560 x 4 words
-    ibt r0, #$00
+    ; 2. Dirty 2D tile-box clear of framebuffer ([V_MIN_TX..V_MAX_TX] x [V_MIN_TY..V_MAX_TY])
+    lms r1, (!V_MIN_TX)
+    lms r2, (!V_MAX_TX)
+    from r2 : sub r1
+    bmi .clr_fb_done : nop
+    inc r0
+    move r4, r0             ; R4 = num_cols (1..20)
+
+    lms r5, (!V_MIN_TY)
+    lms r6, (!V_MAX_TY)
+    from r6 : sub r5
+    bmi .clr_fb_done : nop
+    inc r0
+    add r0 : add r0 : add r0
+    move r7, r0             ; R7 = num_rows * 8 (each iter clears 8 bytes = 4 words)
+
+    from r5 : add r5 : add r0 : add r0 : add r0 : add r0 : add r0
+    move r5, r0             ; R5 = min_ty * 64
+    from r1 : lob : swap : add r0 : add r0 ; min_tx * 1024
     iwt r3, #!FB_BASE
-    iwt r12, #2560
+    add r3 : add r5
+    move r8, r0             ; R8 = start column ptr
+    iwt r9, #$0400          ; R9 = column stride (+1024B)
+    ibt r0, #$00
+.clr_col_lp:
+    move r3, r8
+    move r12, r7
     move r13, r15
 .clr_fb:
     stw (r3) : inc r3 : inc r3
     stw (r3) : inc r3 : inc r3
     stw (r3) : inc r3 : inc r3
     stw (r3) : inc r3 : inc r3
-    loop
-    nop
+    loop : nop
+    with r8 : add r9
+    dec r4
+    bne .clr_col_lp : nop
+.clr_fb_done:
 
-    ; 3. Clear BUCKET_HEAD[256] ($0200..$03FF) to $FFFF
-    ibt r0, #$FF            ; sign-extended to $FFFF!
+    ; 3. Clear ONLY previously occupied BUCKET_HEAD[V_MIN_Z..V_MAX_Z] to $FFFF!
+    lms r1, (!V_MIN_Z)
+    lms r2, (!V_MAX_Z)
+    from r2 : sub r1
+    bmi .clr_bkt_done : nop
+    inc r0
+    move r12, r0
+    from r1 : add r1
     iwt r3, #!BUCKET_HEAD
-    iwt r12, #256
+    to r3 : add r3
+    ibt r0, #$FF            ; sign-extended to $FFFF!
     move r13, r15
 .clr_bkt:
-    stw (r3)
-    inc r3
-    inc r3
-    loop
-    nop
+    stw (r3) : inc r3 : inc r3
+    loop : nop
+.clr_bkt_done:
 
     ; 4. Compute camera rotation matrix R(yaw, pitch) from SIN_LUT ($41:0000)
     lms r1, (!V_YAW)
@@ -206,6 +267,11 @@ GsuMain:
     ibt r0, #$00
     sms (!V_VISCNT), r0
     sms (!V_SPLAT_IDX), r0
+    sms (!V_SOLID_W), r0
+    iwt r0, #$00FF
+    sms (!V_X_MM), r0
+    sms (!V_Y_MM), r0
+    sms (!V_Z_MM), r0
     iwt r0, #!PROJ_BASE
     sms (!V_PROJ_PTR), r0
     iwt r0, #!VFX_BUF
@@ -240,8 +306,8 @@ GsuBlock0End:
 assert pc() <= $018200, "GSU Cache Block 0 exceeded 512 bytes!"
 
 ; ============================================================================
-; CACHE BLOCK 1 ($01:8200 .. <= $01:83FF): Original FX:OFF Transform & Sort
-; (100% UNCHANGED from SPEC.md v1 — guarantees 0.000000 MAE on FX:OFF!)
+; CACHE BLOCK 1 ($01:8200 .. <= $01:83FF): Zero-ROMBR Linear-Stream FX:OFF
+; Transform, Project, Dirty-Bounds & Radix Bucket Sort (0.000000 MAE!)
 ; ============================================================================
 org $018200
 
@@ -249,30 +315,26 @@ GsuTransform:
     cache
     lms r12, (!V_NSPLATS)
     moves r12, r12
-    bne .xform_loop
-    nop
-    iwt r15, #GsuRasterize
-    nop
+    bne .xform_go : nop
+    iwt r15, #GsuFinalize : nop
 
-.xform_loop:
+.xform_go:
+    ; Set ROMBR = SPLBANK, R14 = SPLOFF, R11 = PROJ_BASE, R13 = splat_idx ONCE!
     lms r0, (!V_SPLBANK)
     romb
-    lms r14, (!V_SPLCUR)
+    lms r14, (!V_SPLOFF)
+    iwt r11, #!PROJ_BASE    ; R11 = proj_ptr (LIVE across entire loop!)
+    ibt r13, #0             ; R13 = splat_idx (LIVE across entire loop!)
 
+.xform_loop:
     to r7 : getb : inc r14
     with r7 : getbh : inc r14
     to r8 : getb : inc r14
     with r8 : getbh : inc r14
     to r9 : getb : inc r14
     with r9 : getbh : inc r14
-    getb : inc r14
-    getbh : inc r14
-    sms (!V_SPLAT_RAD), r0
-    getb : inc r14
-    getbh : inc r14
-    sms (!V_COL_OP), r0
-    inc r14 : inc r14       ; skip 2 pad/normal bytes in FX:OFF
-    sms (!V_SPLCUR), r14
+    to r10 : getb : inc r14
+    with r10 : getbh : inc r14 ; R10 = radius_q13, R14 now at col_op (byte 8)
 
     lms r6, (!V_R20)
     from r7 : to r3 : fmult
@@ -284,178 +346,156 @@ GsuTransform:
     with r3 : add r0
     lms r0, (!V_CAM_REL)
     add r3
-    bpl .z_near_ok
-    nop
-    iwt r15, #.xform_cull
-    nop
+    bpl .z_near_ok : nop
+    iwt r15, #.xform_cull : nop
 .z_near_ok:
 
     add r0
     hib
-    sms (!V_ZIDX), r0
+    ; Pack z_idx into R13_hi (R13_lo = splat_idx & 15) — ZERO V_ZIDX SRAM!
+    move r6, r0
+    swap : with r13 : and #15 : to r13 : or r13
 
-    move r3, r0
-    ibt r0, #!LUT_BANK
-    romb
-    from r3 : add r3
-    iwt r4, #!INV_Z_LUT
-    to r14 : add r4
-    to r4 : getb : inc r14
-    with r4 : getbh
+    ; Read inv_z directly from SRAM !INV_Z_SRAM (ZERO ROMBR switch, R14 untouched!)
+    from r6 : add r6
+    iwt r4, #!INV_Z_SRAM
+    to r4 : add r4
+    to r4 : ldw (r4)
 
     move r6, r4
-    lms r0, (!V_SPLAT_RAD)
-    fmult
-    ibt r3, #1
-    cmp r3
-    bge .r_min_ok
-    nop
+    from r10 : fmult
+    ibt r3, #1 : cmp r3 : bge .r_min_ok : nop
     ibt r0, #1
 .r_min_ok:
-    ibt r3, #15
-    cmp r3
-    blt .r_max_ok
-    nop
+    ibt r3, #15 : cmp r3 : blt .r_max_ok : nop
     ibt r0, #15
 .r_max_ok:
     move r5, r0
 
-    lms r6, (!V_R00)
-    from r7 : to r3 : fmult
-    lms r6, (!V_R02)
-    from r9 : fmult
-    with r3 : add r0
-
-    move r6, r4
-    from r3 : fmult
-    ibt r3, #80
-    add r3
-
-    to r3 : add r5
-    bpl .x_lo_ok
-    nop
-    iwt r15, #.xform_cull
-    nop
+    lms r6, (!V_R00) : from r7 : to r3 : fmult
+    lms r6, (!V_R02) : from r9 : fmult : with r3 : add r0
+    move r6, r4 : from r3 : fmult
+    ibt r3, #80 : add r3
+    to r3 : add r5 : bpl .x_lo_ok : nop
+    iwt r15, #.xform_cull : nop
 .x_lo_ok:
-    to r3 : sub r5
-    iwt r1, #160
-    from r3 : cmp r1
-    blt .x_hi_ok
-    nop
-    iwt r15, #.xform_cull
-    nop
+    to r3 : sub r5 : iwt r1, #160 : from r3 : cmp r1 : blt .x_hi_ok : nop
+    iwt r15, #.xform_cull : nop
 .x_hi_ok:
-    ibt r3, #16
-    add r3
-    sms (!V_SX_BIAS), r0
+    move r2, r0             ; R2 = sx (LIVE, ZERO V_SX SRAM!)
 
-    lms r6, (!V_R10)
-    from r7 : to r3 : fmult
-    lms r6, (!V_R11)
-    from r8 : fmult
-    with r3 : add r0
-    lms r6, (!V_R12)
-    from r9 : fmult
-    with r3 : add r0
+    lms r6, (!V_R10) : from r7 : to r3 : fmult
+    lms r6, (!V_R11) : from r8 : fmult : with r3 : add r0
+    lms r6, (!V_R12) : from r9 : fmult : with r3 : add r0
+    move r6, r4 : from r3 : fmult
+    ibt r3, #64 : from r3 : sub r0
+    to r3 : add r5 : bpl .y_lo_ok : nop
+    iwt r15, #.xform_cull : nop
+.y_lo_ok:
+    to r3 : sub r5 : iwt r1, #128 : from r3 : cmp r1 : blt .y_hi_ok : nop
+    iwt r15, #.xform_cull : nop
+.y_hi_ok:
+    move r10, r0            ; R10 = sy
 
-    move r6, r4
-    from r3 : fmult
-    ibt r3, #64
-    from r3 : sub r0
+    ; Packed dirty bounds (1 LMS per axis -> 3 LMS instead of 6!):
+    ibt r3, #32
+    lms r4, (!V_X_MM)
+    from r2 : add r3 : move r6, r0  ; R6 = sx + 32
+    sub r5 : from r4 : to r1 : lob : cmp r1 : bge .nx0 : nop
+    move r1, r0 : from r4 : hib : swap : to r4 : or r1 : sms (!V_X_MM), r4
+.nx0:
+    from r6 : add r5 : from r4 : to r1 : hib : cmp r1 : blt .nx1 : nop
+    swap : move r1, r0 : from r4 : lob : to r4 : or r1 : sms (!V_X_MM), r4
+.nx1:
+    lms r4, (!V_Y_MM)
+    from r10 : add r3 : move r6, r0 ; R6 = sy + 32
+    sub r5 : from r4 : to r1 : lob : cmp r1 : bge .ny0 : nop
+    move r1, r0 : from r4 : hib : swap : to r4 : or r1 : sms (!V_Y_MM), r4
+.ny0:
+    from r6 : add r5 : from r4 : to r1 : hib : cmp r1 : blt .ny1 : nop
+    swap : move r1, r0 : from r4 : lob : to r4 : or r1 : sms (!V_Y_MM), r4
+.ny1:
+    from r13 : to r6 : hib
+    lms r4, (!V_Z_MM)
+    from r4 : to r1 : lob : from r6 : cmp r1 : bge .nz0 : nop
+    from r4 : hib : swap : to r4 : or r6 : sms (!V_Z_MM), r4
+.nz0:
+    from r4 : to r1 : hib : from r6 : cmp r1 : blt .nz1 : nop
+    from r6 : swap : move r1, r0 : from r4 : lob : to r4 : or r1 : sms (!V_Z_MM), r4
+.nz1:
 
-    to r3 : add r5
-    bmi .xform_cull
-    nop
-    to r3 : sub r5
-    iwt r1, #128
-    from r3 : cmp r1
-    bge .xform_cull
-    nop
-    ibt r3, #16
-    add r3
+    ; Emit 8B projected splat record at R11 & push LIFO onto BUCKET_HEAD[z_idx]
+    move r3, r11
 
-    lms r3, (!V_PROJ_PTR)
-    move r11, r3
-
-    swap
-    lms r1, (!V_SX_BIAS)
-    or r1
+    ibt r1, #16
+    from r10 : add r1 : swap
+    with r2 : add r1
+    or r2
     stw (r3) : inc r3 : inc r3
 
-    lms r0, (!V_COL_OP)
+    ; Read col_op straight from ROM R14 (ZERO V_COL_OP SRAM!) & skip 2 normal bytes
+    getb : inc r14 : getbh : inc r14 : inc r14 : inc r14
     move r4, r0
-    swap
-    iwt r1, #$FF00
-    and r1
-    or r5
+    swap : iwt r1, #$FF00 : and r1 : or r5
     stw (r3) : inc r3 : inc r3
 
-    lms r0, (!V_SPLAT_IDX)
-    and #15
-    swap
-    to r1 : from r4 : hib
-    or r1
+    from r13 : and #15 : swap
+    to r1 : from r4 : hib : or r1
     stw (r3) : inc r3 : inc r3
 
-    lms r0, (!V_ZIDX)
-    add r0
-    iwt r1, #!BUCKET_HEAD
-    to r4 : add r1
+    from r6 : add r6
+    iwt r1, #!BUCKET_HEAD : to r4 : add r1
     ldw (r4)
     stw (r3) : inc r3 : inc r3
     from r11 : stw (r4)
+    move r11, r3
+    bra .xform_next : nop
 
-    sms (!V_PROJ_PTR), r3
-    lms r0, (!V_VISCNT)
-    inc r0
-    sms (!V_VISCNT), r0
-    bra .xform_cull
-    nop
-
-.xform_cull_far:
 .xform_cull:
-    lms r0, (!V_SPLAT_IDX)
-    inc r0
-    sms (!V_SPLAT_IDX), r0
+    with r14 : add #4       ; skip col_op + norm bytes for culled splat
+.xform_next:
+    inc r13
     dec r12
-    beq .xform_done
-    nop
-    iwt r15, #.xform_loop
-    nop
+    beq .xform_done : nop
+    iwt r15, #.xform_loop : nop
 
 .xform_done:
-    iwt r15, #GsuRasterize
-    nop
+    sms (!V_PROJ_PTR), r11
+    iwt r15, #GsuFinalize : nop
 
 GsuBlock1End:
 assert pc() <= $018400, "GSU Cache Block 1 exceeded 512 bytes!"
 
 ; ============================================================================
-; CACHE BLOCK 2 ($01:8400 .. <= $01:85FF): Back-to-Front Rasterizer + PLOT
-; (100% UNCHANGED — works seamlessly with BOTH FX:OFF and all 6 VFX modes!)
+; CACHE BLOCK 2 ($01:8400 .. <= $01:85FF): Zero-LMS Register-Packed Gaussian Rasterizer
+;   - Live regs: R2=py, R7=(clip<<15)|(span_en<<14)|(ox<<10)|(oy<<8)|span_h,
+;                R9=(x0<<8)|stride, R10=gauss_row_ptr, R11=V_TH_OP
+;   - r<=2 unclipped: ZERO LMS/SMS per row!
+;   - r>=3 unclipped: 1-byte SPAN_PACKED dead-corner skip + 1-cycle solid-core PLOT!
+;   - Pre-divided THRESH_BAYER_DUP[65][32] + zero-waste blt/getb/inc r14 dither!
+;   - Walks ONLY occupied depth buckets [V_MAX_Z .. V_MIN_Z]!
 ; ============================================================================
 org $018400
 
 GsuRasterize:
     cache
-    ibt r0, #!LUT_BANK
-    romb
+    ; ROMBR=$41, V_END_BKT=V_MIN_Z*2, V_SOLID_W=0 already set by GsuFinalize/GsuMain!
+    lms r0, (!V_MAX_Z) : add r0 : bra .bkt_ent : nop
 
-    iwt r0, #510
+.next_bkt:
+    lms r0, (!V_BUCKET) : dec r0 : dec r0
+    lms r3, (!V_END_BKT) : cmp r3 : bge .bkt_ent : nop
+    rpix
+    stop
+    nop
+
+.bkt_ent:
     sms (!V_BUCKET), r0
-
-.bkt_loop:
-    lms r0, (!V_BUCKET)
     iwt r3, #!BUCKET_HEAD
     to r3 : add r3
     ldw (r3)
     inc r0
-    bne .has_node
-    nop
-    iwt r15, #.next_bkt
-    nop
-.has_node:
-    dec r0
+    beq .next_bkt : dec r0
 
 .node_loop:
     move r3, r0
@@ -465,193 +505,167 @@ GsuRasterize:
     ldw (r3)
     sms (!V_NEXT), r0
 
-    from r5 : hib
-    color
+    from r5 : hib : color
+    from r5 : to r8 : lob           ; R8 = r_px (1..15)
+    from r8 : to r9 : add r8 : inc r9 ; R9_lo = stride = 2*r_px + 1
 
-    lms r0, (!V_RMODE)
-    moves r0, r0
-    beq .full_gauss
-    nop
-    from r4 : lob : ibt r3, #16 : sub r3
-    bmi .pt_done : nop
-    move r1, r0
-    iwt r3, #159 : from r1 : cmp r3 : bge .pt_done : nop
-    from r4 : hib : ibt r3, #16 : sub r3
-    bmi .pt_done : nop
-    move r2, r0
-    iwt r3, #127 : from r2 : cmp r3 : bge .pt_done : nop
-    plot : plot
-    dec r1 : dec r1 : inc r2
-    plot : plot
-.pt_done:
-    iwt r15, #.splat_done
-    nop
+    ; R11 = !THRESH_LUT + (op << 5) (LIVE across entire splat!)
+    from r6 : lob : swap : lsr : lsr : lsr
+    iwt r3, #!THRESH_LUT : to r11 : add r3
 
-.full_gauss:
-    from r5 : to r8 : lob
-    from r6 : to r7 : lob
-    from r6 : hib
-    to r3 : and #3
-    sms (!V_OX), r3
-    lsr : lsr : and #3
-    sms (!V_OY), r0
+    ; R7_hi = orig15 = (oy << 2) | ox directly! flags in R1 ($4000 if r>=5, $8000 if clipped)
+    from r6 : hib : swap : move r7, r0
+    ibt r1, #0
+    from r8 : sub #5 : bmi .r_lt5 : nop
+    iwt r1, #$4000
+.r_lt5:
 
-    from r8 : to r9 : add r8
-    inc r9
-
-    from r4 : lob
+    ; X bounds ONCE per splat -> R9 = (x0<<8)|stride, R5 = dx_skip, V_SPAN_W if clipped
     ibt r3, #16
-    sub r3
-    move r10, r0
-    sub r8
-    ibt r11, #0
-    bpl .x0_ok
-    nop
-    ibt r11, #0
-    with r11 : sub r0
-    ibt r0, #0
+    from r4 : lob : sub r3 : move r10, r0
+    ibt r5, #0 : sub r8 : bpl .x0_ok : nop
+    with r5 : sub r0
+    ibt r0, #0 : iwt r1, #$8000
 .x0_ok:
-    sms (!V_X0), r0
-    move r3, r0
-    lms r0, (!V_OX)
-    add r3 : and #3
-    sms (!V_BX_OFF), r0
-
+    move r6, r0
+    swap : to r9 : or r9
     from r10 : add r8
-    iwt r1, #160
-    cmp r1
-    blt .x1_ok
-    nop
-    iwt r0, #159
+    iwt r12, #160 : cmp r12 : blt .x1_ok : nop
+    dec r12 : move r0, r12 : iwt r1, #$8000
 .x1_ok:
-    sub r3 : inc r0
-    move r3, r0
-    from r9 : sub r3
-    sms (!V_GSTEP), r0
-    from r3 : and #3
-    sms (!V_REM), r0
-    from r3 : lsr : lsr
-    sms (!V_QUAD_CNT), r0
+    sub r6 : inc r0 : sms (!V_SPAN_W), r0
+    with r7 : or r1
 
-    from r4 : hib
-    ibt r3, #16
-    sub r3
-    move r10, r0
-    sub r8
-    ibt r3, #0
-    bpl .y0_ok
-    nop
-    ibt r3, #0
-    with r3 : sub r0
-    ibt r0, #0
+    ; Y bounds ONCE per splat -> R2 = py, R7 |= span_h, R3 = dy_skip (R3 still 16!)
+    from r4 : hib : sub r3 : move r10, r0
+    ibt r3, #0 : sub r8 : bpl .y0_ok : nop
+    with r3 : sub r0 : ibt r0, #0
 .y0_ok:
     move r2, r0
     from r10 : add r8
-    iwt r1, #128
-    cmp r1
-    blt .y1_ok
-    nop
-    ibt r0, #127
+    ibt r6, #127 : cmp r6 : blt .y1_ok : nop
+    move r0, r6
 .y1_ok:
-    sub r2 : inc r0
-    sms (!V_SPAN_H), r0
+    sub r2 : inc r0 : to r7 : or r7
 
-    from r8 : add r8
-    iwt r1, #!GAUSS_OFF
-    to r14 : add r1
-    getb : inc r14
-    getbh
-    add r11
-    move r10, r0
-    from r3 : umult r9
-    to r14 : add r10
+    ; Single lookup R_META[r_px] = (gauss_off, row_id_off); R5 still = dx_skip!
+    from r8 : add r8 : add r0
+    iwt r6, #!R_META_OFF : to r14 : add r6
+    getb : inc r14 : getbh : inc r14 : add r5 : move r10, r0
+    getb : inc r14 : getbh : add r3 : sms (!V_ROW_ID), r0
+    from r3 : umult r9 : with r10 : add r0 ; R10 = gauss_row_ptr (UMULT uses R9_lo = stride!)
 
 .row_loop:
-    lms r0, (!V_OY)
-    add r2 : and #3
-    add r0 : add r0 : add r0
-    lms r3, (!V_BX_OFF)
-    add r3
-    ibt r3, #!V_BAYER_DUP
-    to r8 : add r3
-    to r3 : ldb (r8) : inc r8
-    to r4 : ldb (r8) : inc r8
-    to r5 : ldb (r8) : inc r8
-    to r6 : ldb (r8)
+    ; R4 = R11 + ((((R7>>10) + py) & 3) << 3)  (ZERO LMS! orig15 = (oy<<2)|ox)
+    from r7 : hib : lsr : lsr : add r2 : and #3
+    mult #8 : to r4 : add r11
 
-    lms r1, (!V_X0)
+    ; Bit 14 of R7 == 1 iff (r>=3 && unclipped) -> SPAN_PACKED path!
+    from r7 : add r7 : bpl .fast_row : nop
 
-    lms r12, (!V_QUAD_CNT)
-    moves r12, r12
-    beq .do_rem
-    nop
+    ; r>=3 unclipped: read s_band at R4 + 7, then 1-byte SPAN_PACKED[s_band][row_id]!
+    from r4 : to r14 : add #7 : getb
+    swap : iwt r3, #!SPAN_PACKED : add r3
+    lms r6, (!V_ROW_ID) : to r14 : add r6
+    inc r6 : sms (!V_ROW_ID), r6    ; hides ROM fetch!
+    getb
+    moves r0, r0 : beq .fast_row : nop
+
+    to r6 : and #15                 ; R6 = nz_pad
+    from r9 : to r1 : hib           ; R1 = x0 (R0 still span_byte!)
+    with r1 : add r6                ; R1 = x0 + nz_pad (R0 untouched!)
+    lsr : lsr : lsr : lsr           ; R0 = k (0 or 2..15; sets Z!)
+    bne .do_3zone : nop
+
+    ; Dead-corner skip only (k == 0, nz_pad = R6 > 0)
+    from r9 : lob : sub r6 : to r8 : sub r6
+    bra .load_th : nop
+
+.do_3zone:
+    ; 3-Zone Solid Core (k = R0 >= 2, nz_pad = R6, R1 = x0 + nz_pad)
+    sms (!V_TH_ROW), r4
+    move r3, r0
+    add r0 : dec r0 : move r12, r0 : sms (!V_SOLID_W), r12
+    from r9 : lob : lsr : inc r0 : sub r6 : to r8 : sub r3 ; wL
+    sms (!V_WL), r8
+    bne .load_th : nop
+    iwt r15, #.zone2_solid : nop
+
+.fast_row:
+    ; ZERO-LMS fast path for r<=2 unclipped (1 LMS only if clipped bit 15 == 1)!
+    from r9 : to r1 : hib           ; R1 = x0
+    from r9 : to r8 : lob           ; R8 = stride
+    moves r7, r7 : bpl .f_unclip : nop
+    lms r8, (!V_SPAN_W)
+.f_unclip:
+    ibt r6, #0
+
+.load_th:
+    ; Compute R14 = R4 + ((R1 + ox) & 3) with ZERO LMS! (ox = (R7 >> 8) & 3)
+    from r7 : hib : add r1 : and #3
+    to r14 : add r4
+    to r3 : getb : inc r14
+    to r4 : getb : inc r14
+    to r5 : getb : inc r14
+    getb
+    from r10 : to r14 : add r6      ; R14 = gauss_row_ptr + g_off (starts g[0] fetch!)
+    move r6, r0                     ; R6 = T3 (hides g[0] fetch!)
+    getb : inc r14                  ; R0 = g[0], starts g[1] fetch!
+    from r8 : to r12 : lsr          ; R12 = w >> 1 (hides g[1] fetch, R0 untouched!)
+    with r12 : lsr : beq .ds_rem : nop
     move r13, r15
-.quad_loop:
-    getb : inc r14 : mult r7 : hib
-    from r3 : cmp r0 : bge .q0 : inc r1 : dec r1 : plot
-.q0:
-    getb : inc r14 : mult r7 : hib
-    from r4 : cmp r0 : bge .q1 : inc r1 : dec r1 : plot
-.q1:
-    getb : inc r14 : mult r7 : hib
-    from r5 : cmp r0 : bge .q2 : inc r1 : dec r1 : plot
-.q2:
-    getb : inc r14 : mult r7 : hib
-    from r6 : cmp r0 : bge .q3 : inc r1 : dec r1 : plot
-.q3:
-    loop
-    nop
+.ds_quad:
+    from r3 : cmp r0 : blt .q0 : getb : inc r14 : bra .e0 : inc r1
+.q0: inc r14 : plot
+.e0:
+    from r4 : cmp r0 : blt .q1 : getb : inc r14 : bra .e1 : inc r1
+.q1: inc r14 : plot
+.e1:
+    from r5 : cmp r0 : blt .q2 : getb : inc r14 : bra .e2 : inc r1
+.q2: inc r14 : plot
+.e2:
+    from r6 : cmp r0 : blt .q3 : getb : inc r14 : bra .e3 : inc r1
+.q3: inc r14 : plot
+.e3:
+    loop : nop
 
-.do_rem:
-    lms r12, (!V_REM)
-    moves r12, r12
-    beq .row_next
-    nop
-    getb : inc r14 : mult r7 : hib
-    from r3 : cmp r0 : bge .t0 : inc r1 : dec r1 : plot
-.t0:
-    dec r12 : beq .row_next : nop
-    getb : inc r14 : mult r7 : hib
-    from r4 : cmp r0 : bge .t1 : inc r1 : dec r1 : plot
-.t1:
-    dec r12 : beq .row_next : nop
-    getb : inc r14 : mult r7 : hib
-    from r5 : cmp r0 : bge .row_next : inc r1 : dec r1 : plot
+.ds_rem:
+    from r8 : to r12 : and #3
+    beq .ds_done : nop
+    from r3 : cmp r0 : bge .f0 : inc r1 : dec r1 : plot
+.f0: dec r12 : beq .ds_done : nop
+    getb : inc r14
+    from r4 : cmp r0 : bge .f1 : inc r1 : dec r1 : plot
+.f1: dec r12 : beq .ds_done : nop
+    getb : inc r14
+    from r5 : cmp r0 : bge .ds_done : inc r1 : dec r1 : plot
+
+.ds_done:
+    from r7 : add r7 : bpl .row_next : nop
+    lms r12, (!V_SOLID_W) : moves r12, r12 : beq .row_next : nop
+
+.zone2_solid:
+    ibt r0, #0 : sms (!V_SOLID_W), r0
+    move r13, r15
+.solid_lp:
+    loop
+    plot
+    lms r8, (!V_WL) : moves r8, r8 : beq .row_next : nop
+    from r9 : hib : from r1 : to r6 : sub r0
+    lms r4, (!V_TH_ROW)
+    iwt r15, #.load_th : nop
 
 .row_next:
-    lms r0, (!V_GSTEP)
-    with r14 : add r0
+    from r9 : lob : with r10 : add r0
     inc r2
-    lms r0, (!V_SPAN_H)
-    dec r0
-    sms (!V_SPAN_H), r0
-    beq .splat_done
-    nop
-    iwt r15, #.row_loop
-    nop
+    dec r7 : from r7 : lob : beq .splat_done : nop
+    iwt r15, #.row_loop : nop
 
 .splat_done:
-    lms r0, (!V_NEXT)
-    inc r0
-    beq .next_bkt
-    nop
-    dec r0
-    iwt r15, #.node_loop
-    nop
-
-.next_bkt:
-    lms r0, (!V_BUCKET)
-    dec r0 : dec r0
-    sms (!V_BUCKET), r0
-    bmi .all_done
-    nop
-    iwt r15, #.bkt_loop
-    nop
-
-.all_done:
-    rpix
-    stop
-    nop
+    lms r0, (!V_NEXT) : inc r0 : bne .next_node : dec r0
+    iwt r15, #.next_bkt : nop
+.next_node:
+    iwt r15, #.node_loop : nop
 
 GsuBlock2End:
 assert pc() <= $018600, "GSU Cache Block 2 exceeded 512 bytes!"
@@ -1155,7 +1169,7 @@ assert pc() <= $019000, "GSU Cache Block 7 exceeded 512 bytes!"
 
 ; ============================================================================
 ; CACHE BLOCK 8 ($01:9000 .. <= $01:91FF): VFX Mode 6 — MORPH
-; 3D Particle Scene Morph (Scene A <-> Scene B) + Mid-Flight Swirl + Stardust
+; Natural-Color 3D Particle Scene Morph (A <-> B) + Mid-Flight Swirl & Tighten
 ; ============================================================================
 org $019000
 
@@ -1164,13 +1178,17 @@ GsuVfxMorph:
     ibt r0, #!LUT_BANK
     romb
 
-    ; arc_k = SIN_LUT[phase] >> 1 (arithmetic shift!)
+    ; sin_v = SIN_LUT[phase]; arc_k = sin_v >> 1; shrink_k = fmult_rol(sin_v, sin_v)
     lms r1, (!V_VFX_PHASE)
     from r1 : lob : add r0
     move r14, r0
     getb : inc r14 : getbh
+    move r3, r0
+    move r6, r0
     asr
-    sms (!V_FX_P2), r0      ; arc_k
+    sms (!V_FX_P2), r0      ; arc_k = sin_v >> 1
+    from r3 : fmult : rol
+    sms (!V_FX_P4), r0      ; shrink_k = fmult_rol(sin_v, sin_v) in [0, 32766]
 
     ; t_q15 = (32767 - COS_LUT[phase]) >> 1 (logical shift!)
     ibt r3, #64
@@ -1193,16 +1211,6 @@ GsuVfxMorph:
     ibt r4, #1
 .m_nob:
     sms (!V_FX_P3), r4      ; use_b
-
-    ; flash = 1 if 116 <= u <= 139 else 0
-    ibt r4, #0
-    ibt r1, #116
-    from r3 : cmp r1 : blt .m_nofl : nop
-    iwt r1, #140
-    from r3 : cmp r1 : bge .m_nofl : nop
-    ibt r4, #1
-.m_nofl:
-    sms (!V_FX_P4), r4      ; flash
 
     ; N_M = max(N_A, N_B)
     lms r0, (!V_NSPLATS)
@@ -1262,23 +1270,14 @@ GsuVfxMorph:
     from r7 : fmult : from r9 : sub r0 : move r9, r0
     move r7, r5
 
-    ; Pick Scene B col_op if use_b != 0
-    lms r0, (!V_FX_P3)
-    moves r0, r0 : beq .m_col_a : nop
-    move r11, r4
-.m_col_a:
+    ; Organic vortex particle tightening: rad_new = rad_lerp - fmult(rad_lerp, shrink_k)
+    lms r6, (!V_FX_P4)
+    from r10 : fmult : from r10 : sub r0 : move r10, r0
 
-    ; Optional golden stardust flash around midpoint
-    lms r0, (!V_FX_P4)
+    ; Pick Scene B col_op if use_b != 0 (natural scene colors, zero flash!)
+    lms r0, (!V_FX_P3)
     moves r0, r0 : beq .m_emit : nop
-    lms r0, (!V_SPLAT_IDX)
-    lms r1, (!V_FX_P1)
-    add r1 : and #3
-    beq .m_fl_w : nop
-    dec r0 : bne .m_emit : nop
-    iwt r11, #$4002 : bra .m_emit : nop
-.m_fl_w:
-    iwt r11, #$4001
+    move r11, r4
 
 .m_emit:
     lms r2, (!V_VFX_PTR)
@@ -1304,58 +1303,53 @@ GsuBlock8End:
 assert pc() <= $019200, "GSU Cache Block 8 exceeded 512 bytes!"
 
 ; ============================================================================
-; CACHE BLOCK 9 ($01:9200 .. <= $01:93FF): Transform/Project/Sort from SRAM !VFX_BUF
+; CACHE BLOCK 9 ($01:9200 .. <= $01:93FF): Transform/Project/Sort/Bounds from !VFX_BUF
 ; ============================================================================
 org $019200
 
 GsuXformSram:
     cache
-    ibt r0, #!LUT_BANK
-    romb                    ; stays $41 for ENTIRE loop (zero ROMBR switching!)
     iwt r0, #!VFX_BUF
     sms (!V_VFX_PTR), r0
 
     lms r12, (!V_VFX_NACT)
     moves r12, r12
-    bne .xs_loop : nop
-    iwt r15, #GsuRasterize : nop
+    bne .xs_go : nop
+    iwt r15, #GsuFinalize : nop
+
+.xs_go:
+    iwt r11, #!PROJ_BASE    ; R11 = proj_ptr (LIVE across entire loop!)
 
 .xs_loop:
     lms r3, (!V_VFX_PTR)
     to r7  : ldw (r3) : inc r3 : inc r3  ; x
     to r8  : ldw (r3) : inc r3 : inc r3  ; y
     to r9  : ldw (r3) : inc r3 : inc r3  ; z
-    ldw (r3) : inc r3 : inc r3 : sms (!V_SPLAT_RAD), r0
+    to r10 : ldw (r3) : inc r3 : inc r3  ; rad
     ldw (r3) : inc r3 : inc r3 : sms (!V_COL_OP), r0
     ldw (r3) : inc r3 : inc r3 : sms (!V_SPLAT_IDX), r0
     sms (!V_VFX_PTR), r3
 
     ; vz_rel = fmult(x,R20) + fmult(y,R21) + fmult(z,R22) + (cam_dist-8192)
-    lms r6, (!V_R20)
-    from r7 : to r3 : fmult
-    lms r6, (!V_R21)
-    from r8 : fmult : with r3 : add r0
-    lms r6, (!V_R22)
-    from r9 : fmult : with r3 : add r0
-    lms r0, (!V_CAM_REL)
-    add r3
+    lms r6, (!V_R20) : from r7 : to r3 : fmult
+    lms r6, (!V_R21) : from r8 : fmult : with r3 : add r0
+    lms r6, (!V_R22) : from r9 : fmult : with r3 : add r0
+    lms r0, (!V_CAM_REL) : add r3
     bpl .xs_z_ok : nop
     iwt r15, #.xs_next : nop
 .xs_z_ok:
     add r0 : hib
     sms (!V_ZIDX), r0
 
-    ; inv_z = INV_Z_LUT[z_idx] (ROMBR already $41!)
+    ; inv_z = INV_Z_SRAM[z_idx] (from Cart SRAM!)
     add r0
-    iwt r4, #!INV_Z_LUT
-    to r14 : add r4
-    to r4 : getb : inc r14
-    with r4 : getbh
+    iwt r4, #!INV_Z_SRAM
+    to r4 : add r4
+    to r4 : ldw (r4)
 
     ; r_px = clamp(fmult(radius_q13, inv_z), 1, 15) -> R5
     move r6, r4
-    lms r0, (!V_SPLAT_RAD)
-    fmult
+    from r10 : fmult
     ibt r3, #1 : cmp r3 : bge .xs_rmin : nop
     ibt r0, #1
 .xs_rmin:
@@ -1375,8 +1369,7 @@ GsuXformSram:
     to r3 : sub r5 : iwt r1, #160 : from r3 : cmp r1 : blt .xs_xhi : nop
     iwt r15, #.xs_next : nop
 .xs_xhi:
-    ibt r3, #16 : add r3
-    sms (!V_SX_BIAS), r0
+    move r2, r0             ; R2 = sx
 
     ; vy = fmult(x,R10) + fmult(y,R11) + fmult(z,R12); sy = 64 - fmult(vy, inv_z)
     lms r6, (!V_R10) : from r7 : to r3 : fmult
@@ -1384,15 +1377,48 @@ GsuXformSram:
     lms r6, (!V_R12) : from r9 : fmult : with r3 : add r0
     move r6, r4 : from r3 : fmult
     ibt r3, #64 : from r3 : sub r0
-    to r3 : add r5 : bmi .xs_next : nop
-    to r3 : sub r5 : iwt r1, #128 : from r3 : cmp r1 : bge .xs_next : nop
-    ibt r3, #16 : add r3
+    to r3 : add r5 : bpl .xs_ylo : nop
+    iwt r15, #.xs_next : nop
+.xs_ylo:
+    to r3 : sub r5 : iwt r1, #128 : from r3 : cmp r1 : blt .xs_yhi : nop
+    iwt r15, #.xs_next : nop
+.xs_yhi:
+    move r10, r0            ; R10 = sy
 
-    ; Emit 8B projected splat record & push LIFO onto BUCKET_HEAD[z_idx]
-    lms r3, (!V_PROJ_PTR)
-    move r11, r3
+    ; Packed dirty bounds (1 LMS per axis!)
+    ibt r3, #32
+    lms r4, (!V_X_MM)
+    from r2 : add r3 : move r6, r0
+    sub r5 : from r4 : to r1 : lob : cmp r1 : bge .xs_nx0 : nop
+    move r1, r0 : from r4 : hib : swap : to r4 : or r1 : sms (!V_X_MM), r4
+.xs_nx0:
+    from r6 : add r5 : from r4 : to r1 : hib : cmp r1 : blt .xs_nx1 : nop
+    swap : move r1, r0 : from r4 : lob : to r4 : or r1 : sms (!V_X_MM), r4
+.xs_nx1:
+    lms r4, (!V_Y_MM)
+    from r10 : add r3 : move r6, r0
+    sub r5 : from r4 : to r1 : lob : cmp r1 : bge .xs_ny0 : nop
+    move r1, r0 : from r4 : hib : swap : to r4 : or r1 : sms (!V_Y_MM), r4
+.xs_ny0:
+    from r6 : add r5 : from r4 : to r1 : hib : cmp r1 : blt .xs_ny1 : nop
+    swap : move r1, r0 : from r4 : lob : to r4 : or r1 : sms (!V_Y_MM), r4
+.xs_ny1:
+    lms r6, (!V_ZIDX)
+    lms r4, (!V_Z_MM)
+    from r4 : to r1 : lob : from r6 : cmp r1 : bge .xs_nz0 : nop
+    from r4 : hib : swap : to r4 : or r6 : sms (!V_Z_MM), r4
+.xs_nz0:
+    from r4 : to r1 : hib : from r6 : cmp r1 : blt .xs_nz1 : nop
+    from r6 : swap : move r1, r0 : from r4 : lob : to r4 : or r1 : sms (!V_Z_MM), r4
+.xs_nz1:
 
-    swap : lms r1, (!V_SX_BIAS) : or r1
+    ; Emit 8B projected splat record at R11 & push LIFO onto BUCKET_HEAD[z_idx]
+    move r3, r11
+
+    ibt r1, #16
+    from r10 : add r1 : swap
+    with r2 : add r1
+    or r2
     stw (r3) : inc r3 : inc r3
 
     lms r0, (!V_COL_OP) : move r4, r0
@@ -1403,14 +1429,12 @@ GsuXformSram:
     to r1 : from r4 : hib : or r1
     stw (r3) : inc r3 : inc r3
 
-    lms r0, (!V_ZIDX) : add r0
+    from r6 : add r6
     iwt r1, #!BUCKET_HEAD : to r4 : add r1
     ldw (r4)
     stw (r3) : inc r3 : inc r3
     from r11 : stw (r4)
-
-    sms (!V_PROJ_PTR), r3
-    lms r0, (!V_VISCNT) : inc r0 : sms (!V_VISCNT), r0
+    move r11, r3
 
 .xs_next:
     dec r12
@@ -1418,7 +1442,125 @@ GsuXformSram:
     iwt r15, #.xs_loop : nop
 
 .xs_done:
-    iwt r15, #GsuRasterize : nop
+    sms (!V_PROJ_PTR), r11
+    iwt r15, #GsuFinalize : nop
 
 GsuBlock9End:
 assert pc() <= $019400, "GSU Cache Block 9 exceeded 512 bytes!"
+
+; ============================================================================
+; CACHE BLOCK 10 ($01:9400 .. <= $01:95FF): Dirty-Tile Bounds Finalizer
+; + Dedicated Fast Point-Cloud Rasterizer (V_RMODE == 1)
+; ============================================================================
+org $019400
+
+GsuFinalize:
+    cache
+    ; Compute V_VISCNT = (V_PROJ_PTR - !PROJ_BASE) >> 3 ONCE!
+    lms r0, (!V_PROJ_PTR)
+    iwt r1, #!PROJ_BASE : sub r1
+    lsr : lsr : lsr
+    sms (!V_VISCNT), r0
+    moves r0, r0
+    bne .fin_vis : nop
+    ; 0 visible splats: mark dirty bounds empty and exit cleanly!
+    ibt r0, #20 : sms (!V_MIN_TX), r0
+    ibt r0, #16 : sms (!V_MIN_TY), r0
+    iwt r0, #255 : sms (!V_MIN_Z), r0
+    ibt r0, #0 : sms (!V_MAX_Z), r0
+    ibt r0, #$FF
+    sms (!V_MAX_TX), r0
+    sms (!V_MAX_TY), r0
+    rpix : stop : nop
+
+.fin_vis:
+    ; Unpack packed V_X_MM / V_Y_MM (biased +32) -> clamped tile coords!
+    ibt r3, #32
+    lms r4, (!V_X_MM)
+    from r4 : lob : sub r3
+    bpl .ftx0_lo : nop
+    ibt r0, #0
+.ftx0_lo:
+    lsr : lsr : lsr : sms (!V_MIN_TX), r0
+
+    from r4 : hib : sub r3
+    iwt r1, #159 : cmp r1 : blt .ftx1_hi : nop
+    move r0, r1
+.ftx1_hi:
+    lsr : lsr : lsr : sms (!V_MAX_TX), r0
+
+    lms r4, (!V_Y_MM)
+    from r4 : lob : sub r3
+    bpl .fty0_lo : nop
+    ibt r0, #0
+.fty0_lo:
+    lsr : lsr : lsr : sms (!V_MIN_TY), r0
+
+    from r4 : hib : sub r3
+    ibt r1, #127 : cmp r1 : blt .fty1_hi : nop
+    move r0, r1
+.fty1_hi:
+    lsr : lsr : lsr : sms (!V_MAX_TY), r0
+
+    ; Unpack V_Z_MM -> V_MIN_Z, V_MAX_Z, V_END_BKT = V_MIN_Z*2, ROMBR = $41
+    lms r4, (!V_Z_MM)
+    from r4 : lob : sms (!V_MIN_Z), r0 : add r0 : sms (!V_END_BKT), r0
+    from r4 : hib : sms (!V_MAX_Z), r0
+    ibt r0, #!LUT_BANK : romb
+
+    ; Dispatch: V_RMODE == 0 -> GsuRasterize (Block 2), else Point Cloud (here!)
+    lms r0, (!V_RMODE)
+    moves r0, r0
+    bne GsuRasterPts : nop
+    iwt r15, #GsuRasterize : nop
+
+GsuRasterPts:
+    lms r0, (!V_MAX_Z) : add r0 : sms (!V_BUCKET), r0
+
+.pbkt_loop:
+    lms r0, (!V_BUCKET)
+    iwt r3, #!BUCKET_HEAD
+    to r3 : add r3
+    ldw (r3)
+    inc r0
+    bne .phas_node : nop
+    iwt r15, #.pnext_bkt : nop
+.phas_node:
+    dec r0
+
+.pnode_loop:
+    move r3, r0
+    to r4 : ldw (r3) : inc r3 : inc r3
+    to r5 : ldw (r3) : inc r3 : inc r3
+    inc r3 : inc r3
+    ldw (r3)
+    sms (!V_NEXT), r0
+
+    from r5 : hib : color
+    from r4 : lob : ibt r3, #16 : sub r3
+    bmi .ppt_done : nop
+    move r1, r0
+    iwt r3, #159 : from r1 : cmp r3 : bge .ppt_done : nop
+    from r4 : hib : ibt r3, #16 : sub r3
+    bmi .ppt_done : nop
+    move r2, r0
+    iwt r3, #127 : from r2 : cmp r3 : bge .ppt_done : nop
+    plot : plot
+    dec r1 : dec r1 : inc r2
+    plot : plot
+.ppt_done:
+    lms r0, (!V_NEXT) : inc r0 : beq .pnext_bkt : nop
+    dec r0 : iwt r15, #.pnode_loop : nop
+
+.pnext_bkt:
+    lms r0, (!V_BUCKET) : dec r0 : dec r0 : sms (!V_BUCKET), r0
+    lms r3, (!V_END_BKT) : cmp r3 : blt .pall_done : nop
+    iwt r15, #.pbkt_loop : nop
+
+.pall_done:
+    rpix
+    stop
+    nop
+
+GsuBlock10End:
+assert pc() <= $019600, "GSU Cache Block 10 exceeded 512 bytes!"

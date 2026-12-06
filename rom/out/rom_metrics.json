@@ -5,29 +5,30 @@
     "sram_kb": 64,
     "map_mode": "0x20",
     "cart_type": "0x15",
-    "checksum": "0x0E64",
-    "complement": "0xF19B",
+    "checksum": "0x2BF9",
+    "complement": "0xD406",
     "checksum_valid": true,
     "gsu2_opcodes": {
       "CACHE (0x02)": 20,
-      "FMULT (0x9F)": 54,
-      "PLOT (0x4C)": 12,
-      "COLOR (0x4E)": 2,
-      "HIB (0xC0)": 20,
-      "LOOP (0x3C)": 6,
-      "STOP (0x00)": 2389
+      "FMULT (0x9F)": 56,
+      "PLOT (0x4C)": 18,
+      "COLOR (0x4E)": 7,
+      "HIB (0xC0)": 35,
+      "LOOP (0x3C)": 7,
+      "STOP (0x00)": 2269
     },
     "icache_blocks_bytes": {
-      "block0_init_cam": 265,
-      "block1_transform_off": 328,
-      "block2_raster_plot": 454,
+      "block0_init_cam": 372,
+      "block1_transform_off": 444,
+      "block2_raster_plot": 510,
       "block3_vfx_relight": 279,
       "block4_vfx_twist": 206,
       "block5_vfx_wobble": 199,
       "block6_vfx_shatter": 218,
       "block7_vfx_slice": 174,
-      "block8_vfx_morph": 383,
-      "block9_transform_sram": 307
+      "block8_vfx_morph": 345,
+      "block9_transform_sram": 431,
+      "block10_finalize_pts": 283
     }
   },
   "tests": {
@@ -41,9 +42,9 @@
     },
     "scene0_autospin_snes9x": {
       "vblanks": 177,
-      "gsu_frames": 20,
+      "gsu_frames": 22,
       "last_frame_vbl": 8,
-      "yaw": 38,
+      "yaw": 44,
       "pitch": 0,
       "scene": 0,
       "visible_splats": 1016,
@@ -52,8 +53,8 @@
       "render_mode": 0,
       "vfx_mode": 0,
       "vfx_phase": 0,
-      "measured_fps": 6.79,
-      "vblanks_per_frame": 8.85
+      "measured_fps": 7.47,
+      "vblanks_per_frame": 8.05
     },
     "scene0_front_snes9x": {
       "mae_rgb888": 0.04837239583333333,
@@ -63,7 +64,7 @@
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
       "vblanks": 127,
-      "gsu_frames": 14,
+      "gsu_frames": 16,
       "last_frame_vbl": 8,
       "yaw": 0,
       "pitch": 0,
@@ -74,23 +75,23 @@
       "render_mode": 0,
       "vfx_mode": 0,
       "vfx_phase": 0,
-      "measured_fps": 6.63,
-      "vblanks_per_frame": 9.07
+      "measured_fps": 7.57,
+      "vblanks_per_frame": 7.94
     },
     "scene0_orbit": {
-      "yaw": 27,
-      "pitch": 8,
-      "mae_rgb888": 0.043538411458333336,
+      "yaw": 30,
+      "pitch": 10,
+      "mae_rgb888": 0.042887369791666664,
       "max_abs_diff": 2,
-      "exact_rgb888_px": 18548,
+      "exact_rgb888_px": 18590,
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0
     },
     "scene0_point_cloud": {
       "render_mode": 1,
-      "non_bg_px": 2083,
-      "measured_fps_snes9x": 12.71
+      "non_bg_px": 2100,
+      "measured_fps_snes9x": 18.27
     },
     "scene1_front_bsnes": {
       "mae_rgb888": 0.0,
@@ -108,8 +109,8 @@
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
       "vblanks": 239,
-      "gsu_frames": 29,
-      "last_frame_vbl": 8,
+      "gsu_frames": 33,
+      "last_frame_vbl": 7,
       "yaw": 0,
       "pitch": 0,
       "scene": 1,
@@ -119,15 +120,15 @@
       "render_mode": 0,
       "vfx_mode": 0,
       "vfx_phase": 0,
-      "measured_fps": 7.29,
-      "vblanks_per_frame": 8.24
+      "measured_fps": 8.3,
+      "vblanks_per_frame": 7.24
     },
     "scene1_orbit": {
-      "yaw": 30,
+      "yaw": 33,
       "pitch": 10,
-      "mae_rgb888": 0.05224609375,
+      "mae_rgb888": 0.052197265625,
       "max_abs_diff": 2,
-      "exact_rgb888_px": 18144,
+      "exact_rgb888_px": 18159,
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0
@@ -148,8 +149,8 @@
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
       "vblanks": 301,
-      "gsu_frames": 34,
-      "last_frame_vbl": 9,
+      "gsu_frames": 38,
+      "last_frame_vbl": 8,
       "yaw": 0,
       "pitch": 0,
       "scene": 2,
@@ -159,8 +160,8 @@
       "render_mode": 0,
       "vfx_mode": 0,
       "vfx_phase": 0,
-      "measured_fps": 6.79,
-      "vblanks_per_frame": 8.85
+      "measured_fps": 7.59,
+      "vblanks_per_frame": 7.92
     },
     "scene2_orbit": {
       "yaw": 27,
@@ -188,8 +189,8 @@
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
       "vblanks": 363,
-      "gsu_frames": 48,
-      "last_frame_vbl": 7,
+      "gsu_frames": 55,
+      "last_frame_vbl": 6,
       "yaw": 0,
       "pitch": 0,
       "scene": 3,
@@ -199,31 +200,31 @@
       "render_mode": 0,
       "vfx_mode": 0,
       "vfx_phase": 0,
-      "measured_fps": 7.95,
-      "vblanks_per_frame": 7.56
+      "measured_fps": 9.11,
+      "vblanks_per_frame": 6.6
     },
     "scene3_orbit": {
-      "yaw": 33,
-      "pitch": 10,
-      "mae_rgb888": 0.035205078125,
+      "yaw": 39,
+      "pitch": 12,
+      "mae_rgb888": 0.03619791666666667,
       "max_abs_diff": 2,
-      "exact_rgb888_px": 18720,
+      "exact_rgb888_px": 18662,
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0
     },
     "vfx_1_relight_snes9x": {
-      "mae_rgb888": 0.0310546875,
+      "mae_rgb888": 0.028873697916666666,
       "max_abs_diff": 2,
-      "exact_rgb888_px": 18840,
+      "exact_rgb888_px": 18956,
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
       "active_pal_scene": 2,
-      "matched_phase": 80,
+      "matched_phase": 92,
       "vblanks": 393,
-      "gsu_frames": 42,
-      "last_frame_vbl": 10,
+      "gsu_frames": 47,
+      "last_frame_vbl": 9,
       "yaw": 0,
       "pitch": 0,
       "scene": 2,
@@ -232,9 +233,9 @@
       "auto_orbit": 0,
       "render_mode": 0,
       "vfx_mode": 1,
-      "vfx_phase": 80,
-      "measured_fps": 6.42,
-      "vblanks_per_frame": 9.36
+      "vfx_phase": 92,
+      "measured_fps": 7.19,
+      "vblanks_per_frame": 8.36
     },
     "vfx_1_relight_bsnes": {
       "mae_rgb888": 0.0,
@@ -244,20 +245,20 @@
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
       "active_pal_scene": 2,
-      "matched_phase": 72
+      "matched_phase": 80
     },
     "vfx_2_twist_snes9x": {
-      "mae_rgb888": 0.029313151041666666,
+      "mae_rgb888": 0.031591796875,
       "max_abs_diff": 2,
-      "exact_rgb888_px": 19107,
+      "exact_rgb888_px": 19046,
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
       "active_pal_scene": 2,
-      "matched_phase": 76,
+      "matched_phase": 88,
       "vblanks": 440,
-      "gsu_frames": 46,
-      "last_frame_vbl": 10,
+      "gsu_frames": 52,
+      "last_frame_vbl": 9,
       "yaw": 0,
       "pitch": 0,
       "scene": 2,
@@ -266,9 +267,9 @@
       "auto_orbit": 0,
       "render_mode": 0,
       "vfx_mode": 2,
-      "vfx_phase": 76,
-      "measured_fps": 6.28,
-      "vblanks_per_frame": 9.57
+      "vfx_phase": 88,
+      "measured_fps": 7.1,
+      "vblanks_per_frame": 8.46
     },
     "vfx_2_twist_bsnes": {
       "mae_rgb888": 0.0,
@@ -278,20 +279,20 @@
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
       "active_pal_scene": 2,
-      "matched_phase": 72
+      "matched_phase": 80
     },
     "vfx_3_wobble_snes9x": {
-      "mae_rgb888": 0.04495442708333333,
+      "mae_rgb888": 0.03802083333333333,
       "max_abs_diff": 2,
-      "exact_rgb888_px": 18364,
+      "exact_rgb888_px": 18712,
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
       "active_pal_scene": 1,
-      "matched_phase": 76,
+      "matched_phase": 92,
       "vblanks": 426,
-      "gsu_frames": 48,
-      "last_frame_vbl": 6,
+      "gsu_frames": 56,
+      "last_frame_vbl": 4,
       "yaw": 0,
       "pitch": 0,
       "scene": 1,
@@ -300,9 +301,9 @@
       "auto_orbit": 0,
       "render_mode": 0,
       "vfx_mode": 3,
-      "vfx_phase": 76,
-      "measured_fps": 6.77,
-      "vblanks_per_frame": 8.88
+      "vfx_phase": 92,
+      "measured_fps": 7.9,
+      "vblanks_per_frame": 7.61
     },
     "vfx_3_wobble_bsnes": {
       "mae_rgb888": 0.0,
@@ -312,31 +313,31 @@
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
       "active_pal_scene": 1,
-      "matched_phase": 60
+      "matched_phase": 68
     },
     "vfx_4_shatter_snes9x": {
-      "mae_rgb888": 0.06458333333333334,
+      "mae_rgb888": 0.06710611979166667,
       "max_abs_diff": 2,
-      "exact_rgb888_px": 17274,
+      "exact_rgb888_px": 17138,
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
       "active_pal_scene": 0,
-      "matched_phase": 136,
+      "matched_phase": 144,
       "vblanks": 487,
-      "gsu_frames": 59,
+      "gsu_frames": 64,
       "last_frame_vbl": 6,
       "yaw": 0,
       "pitch": 0,
       "scene": 0,
-      "visible_splats": 905,
+      "visible_splats": 918,
       "cam_dist": 20480,
       "auto_orbit": 0,
       "render_mode": 0,
       "vfx_mode": 4,
-      "vfx_phase": 136,
-      "measured_fps": 7.28,
-      "vblanks_per_frame": 8.25
+      "vfx_phase": 144,
+      "measured_fps": 7.9,
+      "vblanks_per_frame": 7.61
     },
     "vfx_4_shatter_bsnes": {
       "mae_rgb888": 0.0,
@@ -346,31 +347,31 @@
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
       "active_pal_scene": 0,
-      "matched_phase": 136
+      "matched_phase": 132
     },
     "vfx_5_slice_snes9x": {
-      "mae_rgb888": 0.0008138020833333334,
+      "mae_rgb888": 0.00380859375,
       "max_abs_diff": 2,
-      "exact_rgb888_px": 20455,
+      "exact_rgb888_px": 20271,
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
       "active_pal_scene": 2,
-      "matched_phase": 120,
+      "matched_phase": 176,
       "vblanks": 571,
-      "gsu_frames": 72,
+      "gsu_frames": 91,
       "last_frame_vbl": 3,
       "yaw": 0,
       "pitch": 0,
       "scene": 2,
-      "visible_splats": 135,
+      "visible_splats": 338,
       "cam_dist": 20480,
       "auto_orbit": 0,
       "render_mode": 0,
       "vfx_mode": 5,
-      "vfx_phase": 120,
-      "measured_fps": 7.58,
-      "vblanks_per_frame": 7.93
+      "vfx_phase": 176,
+      "measured_fps": 9.58,
+      "vblanks_per_frame": 6.27
     },
     "vfx_5_slice_bsnes": {
       "mae_rgb888": 0.0,
@@ -380,20 +381,20 @@
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
       "active_pal_scene": 2,
-      "matched_phase": 100
+      "matched_phase": 156
     },
     "vfx_6_morph_a_snes9x": {
-      "mae_rgb888": 0.042887369791666664,
+      "mae_rgb888": 0.039957682291666664,
       "max_abs_diff": 2,
-      "exact_rgb888_px": 18428,
+      "exact_rgb888_px": 18564,
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
       "active_pal_scene": 1,
-      "matched_phase": 68,
+      "matched_phase": 96,
       "vblanks": 491,
-      "gsu_frames": 53,
-      "last_frame_vbl": 9,
+      "gsu_frames": 64,
+      "last_frame_vbl": 7,
       "yaw": 0,
       "pitch": 0,
       "scene": 0,
@@ -402,9 +403,9 @@
       "auto_orbit": 0,
       "render_mode": 0,
       "vfx_mode": 6,
-      "vfx_phase": 68,
-      "measured_fps": 6.49,
-      "vblanks_per_frame": 9.26
+      "vfx_phase": 96,
+      "measured_fps": 7.83,
+      "vblanks_per_frame": 7.67
     },
     "vfx_6_morph_a_bsnes": {
       "mae_rgb888": 0.0,
@@ -413,21 +414,21 @@
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
-      "active_pal_scene": 0,
-      "matched_phase": 56
+      "active_pal_scene": 1,
+      "matched_phase": 88
     },
     "vfx_6_morph_b_snes9x": {
-      "mae_rgb888": 0.04425455729166667,
+      "mae_rgb888": 0.0326171875,
       "max_abs_diff": 2,
-      "exact_rgb888_px": 18359,
+      "exact_rgb888_px": 18867,
       "exact_rgb555_px": 20480,
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
-      "active_pal_scene": 1,
-      "matched_phase": 140,
+      "active_pal_scene": 0,
+      "matched_phase": 192,
       "vblanks": 671,
-      "gsu_frames": 71,
-      "last_frame_vbl": 10,
+      "gsu_frames": 88,
+      "last_frame_vbl": 5,
       "yaw": 0,
       "pitch": 0,
       "scene": 0,
@@ -436,9 +437,9 @@
       "auto_orbit": 0,
       "render_mode": 0,
       "vfx_mode": 6,
-      "vfx_phase": 140,
-      "measured_fps": 6.36,
-      "vblanks_per_frame": 9.45
+      "vfx_phase": 192,
+      "measured_fps": 7.88,
+      "vblanks_per_frame": 7.62
     },
     "vfx_6_morph_b_bsnes": {
       "mae_rgb888": 0.0,
@@ -448,7 +449,7 @@
       "total_px": 20480,
       "exact_rgb555_pct": 100.0,
       "active_pal_scene": 1,
-      "matched_phase": 120
+      "matched_phase": 160
     }
   }
 }
