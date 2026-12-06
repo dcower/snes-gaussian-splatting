@@ -357,11 +357,11 @@ int main(int argc, char **argv) {
         }
     }
 
-    // Print first 32 bytes of WRAM (our telemetry block at $7E:0000..$7E:001F)
+    // Print WRAM telemetry block ($7E:0010..$7E:0035)
     if (retro_get_memory_data && retro_get_memory_size) {
         uint8_t *wram = (uint8_t *)retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
         size_t wsz = retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
-        if (wram && wsz >= 32) {
+        if (wram && wsz >= 64) {
             uint16_t vblanks = (uint16_t)(wram[0x10] | (wram[0x11] << 8));
             uint16_t gsu_frames = (uint16_t)(wram[0x12] | (wram[0x13] << 8));
             uint16_t last_vbl = (uint16_t)(wram[0x14] | (wram[0x15] << 8));
@@ -369,8 +369,11 @@ int main(int argc, char **argv) {
             uint16_t pitch = (uint16_t)(wram[0x18] | (wram[0x19] << 8));
             uint16_t scene = (uint16_t)(wram[0x1A] | (wram[0x1B] << 8));
             uint16_t visible = (uint16_t)(wram[0x1C] | (wram[0x1D] << 8));
-            printf("WRAM telemetry: vblanks=%u gsu_frames=%u last_frame_vbl=%u yaw=%u pitch=%d scene=%u visible_splats=%u\n",
-                   vblanks, gsu_frames, last_vbl, yaw, (int16_t)pitch, scene, visible);
+            uint16_t cam_dist = (uint16_t)(wram[0x2E] | (wram[0x2F] << 8));
+            uint16_t auto_orb = (uint16_t)(wram[0x30] | (wram[0x31] << 8));
+            uint16_t rmode = (uint16_t)(wram[0x34] | (wram[0x35] << 8));
+            printf("WRAM telemetry: vblanks=%u gsu_frames=%u last_frame_vbl=%u yaw=%u pitch=%d scene=%u visible_splats=%u cam_dist=%u auto_orbit=%u render_mode=%u\n",
+                   vblanks, gsu_frames, last_vbl, yaw, (int16_t)pitch, scene, visible, cam_dist, auto_orb, rmode);
             if (vblanks > 0 && gsu_frames > 0) {
                 double fps = (double)gsu_frames * av.timing.fps / (double)vblanks;
                 printf("Measured SuperFX FPS: %.2f FPS (%.2f VBlanks/frame)\n",

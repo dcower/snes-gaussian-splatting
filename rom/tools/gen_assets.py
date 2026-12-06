@@ -181,21 +181,125 @@ def generate_hud_font(out_path: str) -> None:
                 bp01.append(p1)
             out.extend(bp01)
             out.extend(bp23)
-    # Add 4 extra border/frame tiles (tiles 128..131) in color 3 (gray)
-    # 128: horizontal top/bottom line, 129: vertical left/right line, 130: solid dot, 131: blank
-    extras = [
-        [0x00,0x00,0x00,0xFF,0x00,0x00,0x00,0x00], # 128: horiz rule
-        [0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18], # 129: vert rule
-        [0x00,0x00,0x3C,0x3C,0x3C,0x3C,0x00,0x00], # 130: corner dot
-        [0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00], # 131: blank
-    ]
-    for rows in extras:
+    # Add 8 Argonaut/Nintendo 1993 CES tech-demo frame tiles (tiles 128..135)
+    # Using palette colors: 1=white, 2=gold, 3=gray
+    # 128: horiz top rail (gray line + subtle inner highlight)
+    # 129: horiz bottom rail
+    # 130: vert left rail
+    # 131: vert right rail
+    # 132: top-left corner bracket (gold L-bracket + gray rail)
+    # 133: top-right corner bracket
+    # 134: bottom-left corner bracket
+    # 135: bottom-right corner bracket
+    def make_4bpp_tile(pixel_rows: list[str]) -> bytes:
+        # Each string has 8 chars in '.','1','2','3'
         bp01 = bytearray()
         for y in range(8):
-            bp01.append(rows[y])
-            bp01.append(rows[y])  # color 3 = plane0 | plane1
-        out.extend(bp01)
-        out.extend(bytearray(16))
+            p0 = 0
+            p1 = 0
+            for x in range(8):
+                ch = pixel_rows[y][x]
+                c = 0 if ch == '.' else int(ch)
+                if c & 1:
+                    p0 |= (0x80 >> x)
+                if c & 2:
+                    p1 |= (0x80 >> x)
+            bp01.append(p0)
+            bp01.append(p1)
+        return bytes(bp01) + bytes(16)
+
+    frame_tiles = [
+        # 128: top rail
+        [
+            "........",
+            "........",
+            "........",
+            "........",
+            "33333333",
+            "........",
+            "........",
+            "........",
+        ],
+        # 129: bottom rail
+        [
+            "........",
+            "........",
+            "........",
+            "33333333",
+            "........",
+            "........",
+            "........",
+            "........",
+        ],
+        # 130: left rail
+        [
+            "....3...",
+            "....3...",
+            "....3...",
+            "....3...",
+            "....3...",
+            "....3...",
+            "....3...",
+            "....3...",
+        ],
+        # 131: right rail
+        [
+            "...3....",
+            "...3....",
+            "...3....",
+            "...3....",
+            "...3....",
+            "...3....",
+            "...3....",
+            "...3....",
+        ],
+        # 132: top-left bracket (gold corner + gray rails)
+        [
+            "........",
+            "........",
+            "..222222",
+            "..222222",
+            "..223333",
+            "..223...",
+            "..223...",
+            "..223...",
+        ],
+        # 133: top-right bracket
+        [
+            "........",
+            "........",
+            "222222..",
+            "222222..",
+            "333322..",
+            "...322..",
+            "...322..",
+            "...322..",
+        ],
+        # 134: bottom-left bracket
+        [
+            "..223...",
+            "..223...",
+            "..223...",
+            "..223333",
+            "..222222",
+            "..222222",
+            "........",
+            "........",
+        ],
+        # 135: bottom-right bracket
+        [
+            "...322..",
+            "...322..",
+            "...322..",
+            "333322..",
+            "222222..",
+            "222222..",
+            "........",
+            "........",
+        ],
+    ]
+    for ft in frame_tiles:
+        out.extend(make_4bpp_tile(ft))
 
     with open(out_path, "wb") as f:
         f.write(out)

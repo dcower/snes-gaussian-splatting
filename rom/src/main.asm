@@ -1,16 +1,17 @@
 ; ============================================================================
-; SNES + SuperFX (GSU-2) Real-Time 3D Gaussian Splatting ROM
+; SUPER FX2: PROJECT GAUSS (1993 CES Tech Demo) — Real-Time 3DGS on SNES
 ; ============================================================================
 ; Main CPU: Ricoh 5A22 (65C816 @ 3.58 MHz)
 ; Coprocessor: SuperFX GSU-2 @ 21.47 MHz (src/gsu_3dgs.asm)
 ; Display: Mode 3 (BG1 = 8bpp 160x128 3DGS framebuffer double-buffered in VRAM,
-;                  BG2 = 4bpp crisp retro HUD overlay)
+;                  BG2 = 4bpp 1993 Argonaut/Nintendo CES Tech-Demo HUD)
 ; Controls:
-;   D-Pad      : Orbit camera (Yaw / Pitch)
-;   L / R      : Zoom in / out
-;   Select / X : Switch 3DGS scene
-;   Start      : Reset camera to (yaw=0, pitch=0)
-;   A          : Toggle gentle auto-orbit
+;   D-Pad  : Orbit camera (auto-disables turntable spin)
+;   L / R  : Zoom in / out
+;   X      : Toggle Splat-Center Point Cloud (PTS) vs Full Gaussian Blend (GAUS)
+;   Select : Switch specimen (01 <-> 02)
+;   Start  : Toggle auto-turntable spin
+;   B      : Reset camera to front (yaw=0, pitch=0)
 ; ============================================================================
 
 lorom
@@ -25,29 +26,28 @@ lorom
 !NMI_FLAG    = $0C      ; set by NMI handler
 !JOY_CUR     = $0E      ; current 16-bit joypad state
 
-; Telemetry block ($0010..$001F — read by snes_runner for exact FPS verification)
+; Telemetry block ($0010..$001F — read by snes_runner for exact verification)
 !TEL_VBLANKS = $10      ; total 60Hz VBlanks elapsed
 !TEL_FRAMES  = $12      ; total 3DGS frames rendered by GSU-2
 !TEL_LASTVBL = $14      ; VBlanks taken by last frame
 !TEL_YAW     = $16      ; current yaw (0..255)
 !TEL_PITCH   = $18      ; current pitch (-48..+48)
-!TEL_SCENE   = $1A      ; current scene index
+!TEL_SCENE   = $1A      ; current specimen index
 !TEL_VISIBLE = $1C      ; visible splats last frame
 !TEL_FPS     = $1E      ; integer FPS estimate for HUD
 
 !JOY_PREV    = $20      ; previous joypad state (edge detection)
 !JOY_NEW     = $22      ; newly pressed buttons
 !NUM_SCENES  = $24      ; from SPLATS.BIN header
-!CUR_NSPLATS = $26      ; active scene splat count
-!CUR_SPLOFF  = $28      ; active scene splats byte offset in bank $42
-!CUR_PALOFF  = $2A      ; active scene palette byte offset in bank $42
+!CUR_NSPLATS = $26      ; active specimen splat count
+!CUR_SPLOFF  = $28      ; active specimen splats byte offset in bank $42
+!CUR_PALOFF  = $2A      ; active specimen palette byte offset in bank $42
 !DEF_CAMDIST = $2C      ; default cam_dist from SPLATS.BIN header
 !CUR_CAMDIST = $2E      ; current cam_dist (L/R zoom)
-!AUTO_ORBIT  = $30      ; 0 = off (default), 1 = auto-rotate yaw
+!AUTO_ORBIT  = $30      ; 1 = auto-turntable spin (default ON!), 0 = manual
 !PREV_VBL    = $32      ; vblank count at start of frame
-!FPS_VBL_ACC = $34      ; vblanks accumulator for 1-sec FPS
-!FPS_FRM_ACC = $36      ; frames accumulator for 1-sec FPS
-!HUD_ROW_BUF = $0300    ; 64-byte (32-tile) staging buffer in WRAM for HUD row DMA
+!RENDER_MODE = $34      ; 0 = Full Gaussian Blend (GAUS), 1 = Point Cloud (PTS)
+!HUD_ROW_BUF = $0300    ; 64-byte (32-tile) staging buffer in WRAM for HUD DMA
 
 ; ---- SNES SuperFX LoROM Header ($00:FFB0..$00:FFFF) ----
 org $00FFB0
@@ -59,7 +59,7 @@ org $00FFB0
     db $00, $00              ; Special version, chipset subtype
 
 org $00FFC0
-    db "SNES SUPERFX 3DGS    " ; 21-byte title
+    db "SUPERFX 2026 RELICS  " ; 21-byte SNES ROM header title
     db $20                   ; Slow LoROM
     db $15                   ; SuperFX + RAM + Battery
     db $08                   ; ROM size: 256 KB
@@ -67,7 +67,7 @@ org $00FFC0
     db $01                   ; USA / NTSC 60 Hz
     db $33                   ; Extended header valid
     db $00                   ; Version 1.0
-    dw $0000, $FFFF          ; Checksum complement & checksum (patched by asar/build.py)
+    dw $0000, $FFFF          ; Checksum complement & checksum (patched by build.py)
 
 org $00FFE4
     dw EmptyIrq, EmptyIrq, EmptyIrq, NmiHandler, EmptyIrq, IrqHandler
@@ -142,7 +142,6 @@ Reset:
     bne .clr_dp
 
     ; Install SuperFX RON=1 WRAM NMI vector trampoline at $00:0108
-    ; (While RON=1, SuperFX redirects $FFEA -> $0108 in WRAM!)
     lda #$4C                 ; JMP WramNmiDest
     sta $0108
     rep #$20
@@ -169,7 +168,7 @@ Reset:
     lda #$01                 ; SCBR: $01 -> framebuffer at $70:0400
     sta $3039
 
-    ; ---- Configure PPU Mode 3 (BG1 8bpp 3DGS + BG2 4bpp HUD) ----
+    ; ---- Configure PPU Mode 3 (BG1 8bpp 3DGS + BG2 4bpp CES HUD) ----
     lda #$03                 ; Mode 3, 8x8 tiles
     sta $2105
     lda #$70                 ; BG1 tilemap at VRAM word $7000 (32x32)
@@ -188,23 +187,23 @@ Reset:
     stz $210F : stz $210F
     lda #$FF : sta $2110 : sta $2110
 
-    ; Clear all 64 KB of VRAM ($0000..$7FFF words) via DMA fixed-source 0
+    ; Clear all 64 KB of VRAM ($0000..$7FFF words)
     lda #$80
     sta $2115
     rep #$20
     stz $2116
-    lda #$1809               ; Fixed source word write to $2118
+    lda #$1809
     sta $4300
     lda #ZeroWord
     sta $4302
-    stz $4305                ; 65536 bytes!
+    stz $4305                ; 65536 bytes
     sep #$20
     lda #$00
     sta $4304
     lda #$01
     sta $420B
 
-    ; Upload BG2 4bpp HUD font (4224 bytes = 132 tiles) to VRAM word $6000
+    ; Upload BG2 4bpp HUD font + CES frame tiles (4352 bytes = 136 tiles) to VRAM $6000
     rep #$20
     lda #$6000
     sta $2116
@@ -212,7 +211,7 @@ Reset:
     sta $4300
     lda #HudFontData
     sta $4302
-    lda #4224
+    lda #4352
     sta $4305
     sep #$20
     lda #bank(HudFontData)
@@ -220,33 +219,31 @@ Reset:
     lda #$01
     sta $420B
 
-    ; Build BG1 tilemap at VRAM word $7000:
-    ; Fill 32x32 with blank tile 320 ($0140), then fill 20x16 centered at (col=6, row=6)
-    ; with column-major SuperFX tile indices: tile = col_idx * 16 + row_idx!
+    ; Build BG1 tilemap at VRAM word $7000 (20x16 column-major centered at col 6, row 6)
     rep #$20
     lda #$7000
     sta $2116
     ldx #$0400
-    lda #$0140               ; Tile 320 (blank in both Buffer A & Buffer B!)
+    lda #$0140               ; Tile 320 (blank)
 .bg1_clr:
     sta $2118
     dex
     bne .bg1_clr
 
-    ldy #$0000               ; row_idx = 0..15
+    ldy #$0000
 .bg1_row:
     tya
     clc
-    adc #$0006               ; screen row 6..21 -> Y = 48..175
+    adc #$0006
     asl : asl : asl : asl : asl
     clc
-    adc #$0006               ; screen col 6..25 -> X = 48..207
+    adc #$0006
     adc #$7000
     sta $2116
-    ldx #$0000               ; col_idx = 0..19
+    ldx #$0000
 .bg1_col:
     txa
-    asl : asl : asl : asl    ; col_idx * 16
+    asl : asl : asl : asl
     sta !TMP0
     tya
     clc
@@ -259,21 +256,20 @@ Reset:
     cpy #$0010
     bne .bg1_row
 
-    ; Clear BG2 tilemap ($7400..$77FF) to space tile 0 (with high priority bit $2000)
+    ; Clear BG2 tilemap ($7400..$77FF) to transparent space tile 0 with priority 1
     lda #$7400
     sta $2116
     ldx #$0400
-    lda #$2000               ; tile 0 (' '), priority 1 (above BG1)
+    lda #$2000
 .bg2_clr:
     sta $2118
     dex
     bne .bg2_clr
 
-    ; Draw static HUD frame & control legend on BG2 (during forced blank)
+    ; Draw static 1993 CES Tech-Demo banner, viewport frame, side specs, and controls
     jsr DrawStaticHud
 
     ; ---- Parse SPLATS.BIN Global Header at linear Bank $42:$0000 ----
-    ; Offset 6: num_scenes (u16), Offset 14: cam_dist (u16)
     lda $420006
     sta !NUM_SCENES
     lda $42000E
@@ -283,10 +279,12 @@ Reset:
     stz !TEL_SCENE
     stz !TEL_YAW
     stz !TEL_PITCH
-    stz !AUTO_ORBIT
+    stz !RENDER_MODE
+    lda #$0001
+    sta !AUTO_ORBIT          ; Auto-turntable spin active on boot!
     stz !VR_BUF_IDX
 
-    ; Load Scene 0 metadata + upload 256-color CGRAM palette + HUD title
+    ; Load Specimen 01 metadata + upload 256-color CGRAM palette + Row 3 title
     jsr LoadActiveScene
 
     ; Enable NMI + Auto-Joypad Read ($4200 = $81)
@@ -294,7 +292,7 @@ Reset:
     lda #$81
     sta $4200
 
-    ; ---- Render First Frame BEFORE turning screen ON (instant clean frame!) ----
+    ; ---- Render First Frame at exact (yaw=0, pitch=0) BEFORE unblanking ----
     jsr LaunchGsuFrame
 
     ; DMA full 20,480B framebuffer to VRAM Buffer A ($0000) while still in forced blank
@@ -334,10 +332,21 @@ Reset:
 ; MAIN REAL-TIME 3DGS RENDER LOOP
 ; ============================================================================
 MainLoop:
-    ; 1. Read joypad & update camera / scene
+    ; 1. Read joypad & update camera / mode / specimen
     jsr HandleJoypad
 
-    ; 2. Record start VBlank & launch SuperFX GSU-2 for next frame!
+    ; 2. Advance auto-turntable spin AFTER boot frame 0 is displayed
+    rep #$20
+    lda !AUTO_ORBIT
+    beq .no_auto
+    lda !TEL_YAW
+    clc
+    adc #$0002
+    and #$00FF
+    sta !TEL_YAW
+.no_auto:
+
+    ; 3. Record start VBlank & launch SuperFX GSU-2 for next frame!
     rep #$20
     lda !TEL_VBLANKS
     sta !PREV_VBL
@@ -370,9 +379,8 @@ MainLoop:
     sta !TEL_FPS
     jsr BuildHudStatsRow
 
-    ; 3. Transfer 20,480B framebuffer from SRAM $70:0400 to inactive VRAM buffer,
+    ; 4. Transfer 20,480B framebuffer from SRAM $70:0400 to inactive VRAM buffer,
     ;    swap BG1 display buffer + DMA 64B HUD row INSIDE Chunk 2 blanking window
-    ;    (ZERO extra VBlank wasted, ZERO tearing!)
     jsr DmaFramebufferAndSwap
 
     ; Toggle active back-buffer index (0 <-> 1)
@@ -381,19 +389,10 @@ MainLoop:
     eor #$0001
     sta !VR_BUF_IDX
 
-    ; Optional auto-orbit
-    lda !AUTO_ORBIT
-    beq .no_auto
-    lda !TEL_YAW
-    clc
-    adc #$0002
-    and #$00FF
-    sta !TEL_YAW
-.no_auto:
     jmp MainLoop
 
 ; ============================================================================
-; LaunchGsuFrame: Write parameters to SRAM $70:0000..$70:000B and run GSU-2!
+; LaunchGsuFrame: Write parameters to SRAM $70:0000.. and run SuperFX GSU-2!
 ; ============================================================================
 LaunchGsuFrame:
     rep #$20
@@ -409,6 +408,8 @@ LaunchGsuFrame:
     sta $700008              ; V_SPLOFF
     lda #$0042
     sta $70000A              ; V_SPLBANK = $42
+    lda !RENDER_MODE
+    sta $700048              ; V_RMODE (0=Gaussian Blend, 1=Point Cloud)
 
     ; Configure GSU-2 registers & give bus to GSU (RON=1, RAN=1)
     sep #$20
@@ -436,7 +437,6 @@ LaunchGsuFrame:
 ; DmaFramebufferAndSwap: 2 x 10,240B V-IRQ blanked DMA + instant buffer flip!
 ; ============================================================================
 DmaFramebufferAndSwap:
-    ; Compute VRAM word destination: Buffer A = $0000, Buffer B = $3000
     rep #$20
     lda !VR_BUF_IDX
     bne .dst_b
@@ -445,7 +445,7 @@ DmaFramebufferAndSwap:
 .dst_b:
     lda #$3000
 .have_dst:
-    sta !TMP0                ; TMP0 = VRAM word base ($0000 or $3000)
+    sta !TMP0
 
     ; ---- Chunk 1: 10,240 bytes ($70:0400 -> VRAM TMP0) ----
     jsr WaitLine208Blank
@@ -459,15 +459,15 @@ DmaFramebufferAndSwap:
     sta $4300
     lda #$0400
     sta $4302
-    lda #$2800               ; 10,240 bytes
+    lda #$2800
     sta $4305
     sep #$20
     lda #$70
     sta $4304
     lda #$01
-    sta $420B                ; DMA chunk 1!
+    sta $420B
     lda #$0F
-    sta $2100                ; Unblank (at scanline ~8, before HUD row 3 Y=24!)
+    sta $2100
 
     ; ---- Chunk 2: 10,240 bytes ($70:2C00 -> VRAM TMP0 + $1400) + Swap + HUD ----
     jsr WaitLine208Blank
@@ -477,44 +477,43 @@ DmaFramebufferAndSwap:
     rep #$20
     lda !TMP0
     clc
-    adc #$1400               ; +5120 words = +10,240 bytes
+    adc #$1400
     sta $2116
     lda #$1801
     sta $4300
-    lda #$2C00               ; $0400 + $2800
+    lda #$2C00
     sta $4302
-    lda #$2800               ; 10,240 bytes
+    lda #$2800
     sta $4305
     sep #$20
     lda #$70
     sta $4304
     lda #$01
-    sta $420B                ; DMA chunk 2!
+    sta $420B
 
-    ; Flip display to newly completed buffer & DMA 64B HUD stats while still blanked (~scanline 8)!
+    ; Flip display buffer & update Row 24 HUD while still blanked (~scanline 8)!
     lda !VR_BUF_IDX
     bne .show_buf_b
-    lda #$60                 ; Display Buffer A ($0000), BG2=$6000
+    lda #$60
     bra .set_bg12
 .show_buf_b:
-    lda #$63                 ; Display Buffer B ($3000), BG2=$6000
+    lda #$63
 .set_bg12:
     sta $210B
     jsr DmaHudStatsRow
     sep #$20
     lda #$0F
-    sta $2100                ; Unblank cleanly before row 3 (Y=24)!
+    sta $2100
     rts
 
-; Wait until scanline 208 via V-IRQ, then immediately enable forced blank ($2100=$80)
 WaitLine208Blank:
     rep #$20
     stz !IRQ_FLAG
     lda.w #208
-    sta $4209                ; VTIME = 208
+    sta $4209
     sep #$20
-    lda $4211                ; Clear pending IRQ
-    lda #$A1                 ; Enable NMI ($80) + V-IRQ ($20) + Auto-Joy ($01)
+    lda $4211
+    lda #$A1                 ; NMI + V-IRQ + Auto-Joy
     sta $4200
     cli
 .wait_irq:
@@ -523,9 +522,9 @@ WaitLine208Blank:
     lda !IRQ_FLAG
     beq .wait_irq
     sep #$20
-    lda #$80
-    sta $2100                ; Forced blank ON at scanline 208!
-    lda #$81                 ; Disable V-IRQ (keep NMI + Auto-Joy)
+    lda #$80                 ; Forced blank ON at scanline 208
+    sta $2100
+    lda #$81                 ; Disable V-IRQ
     sta $4200
     sei
     rts
@@ -540,8 +539,7 @@ WaitVBlank:
     rts
 
 ; ============================================================================
-; HandleJoypad: Poll SNES controller & update yaw/pitch/zoom/scene
-; SNES $4218/$4219 bitmask (16-bit):
+; HandleJoypad: Poll SNES controller & update camera / render mode / specimen
 ;   $8000=B, $4000=Y, $2000=Select, $1000=Start,
 ;   $0800=Up, $0400=Down, $0200=Left, $0100=Right,
 ;   $0080=A, $0040=X, $0020=L, $0010=R
@@ -560,6 +558,12 @@ HandleJoypad:
     sta !JOY_NEW
     lda !JOY_CUR
     sta !JOY_PREV
+
+    ; Touching any D-pad direction ($0F00) smoothly hands control from auto-spin to user!
+    lda !JOY_CUR
+    and #$0F00
+    beq .chk_l
+    stz !AUTO_ORBIT
 
     ; Right ($0100): yaw += 3
     lda !JOY_CUR
@@ -627,27 +631,35 @@ HandleJoypad:
 .set_z_out:
     sta !CUR_CAMDIST
 .chk_start:
-    ; Start ($1000): reset camera
+    ; Start ($1000): toggle auto-turntable spin
     lda !JOY_NEW
     and #$1000
-    beq .chk_a
+    beq .chk_b
+    lda !AUTO_ORBIT
+    eor #$0001
+    sta !AUTO_ORBIT
+.chk_b:
+    ; B ($8000): reset camera to front (yaw=0, pitch=0, default cam_dist, manual)
+    lda !JOY_NEW
+    and #$8000
+    beq .chk_x
     stz !TEL_YAW
     stz !TEL_PITCH
     lda !DEF_CAMDIST
     sta !CUR_CAMDIST
     stz !AUTO_ORBIT
-.chk_a:
-    ; A ($0080): toggle auto-orbit
+.chk_x:
+    ; X ($0040): toggle Splat-Center Point Cloud (PTS) vs Full Gaussian Blend (GAUS)!
     lda !JOY_NEW
-    and #$0080
-    beq .chk_scene
-    lda !AUTO_ORBIT
+    and #$0040
+    beq .chk_select
+    lda !RENDER_MODE
     eor #$0001
-    sta !AUTO_ORBIT
-.chk_scene:
-    ; Select ($2000) or X ($0040): switch scene!
+    sta !RENDER_MODE
+.chk_select:
+    ; Select ($2000): switch specimen!
     lda !JOY_NEW
-    and #$2040
+    and #$2000
     beq .joy_done
     lda !TEL_SCENE
     inc a
@@ -662,17 +674,16 @@ HandleJoypad:
     rts
 
 ; ============================================================================
-; LoadActiveScene: Read scene dir from $42:(16 + scene*32), upload CGRAM palette
-; and update HUD title bar (called during forced blank or VBlank)
+; LoadActiveScene: Read specimen from $42:(16 + scene*32), upload CGRAM palette,
+; and draw Row 3 specimen header: " 01 ARWING MK-II      0768 SPL"
 ; ============================================================================
 LoadActiveScene:
     rep #$20
     lda !TEL_SCENE
     asl : asl : asl : asl : asl  ; scene * 32
     clc : adc.w #16
-    tax                          ; X = byte offset of scene entry in Bank $42
+    tax
 
-    ; Read num_splats (+16), palette_offset (+20), splats_offset (+24)
     lda $420010,x
     sta !CUR_NSPLATS
     lda $420014,x
@@ -684,7 +695,7 @@ LoadActiveScene:
     sep #$20
     stz $2121
     rep #$20
-    lda #$2200               ; DMA0: byte write to $2122 (CGRAM)
+    lda #$2200
     sta $4300
     lda !CUR_PALOFF
     sta $4302
@@ -696,41 +707,33 @@ LoadActiveScene:
     lda #$01
     sta $420B
 
-    ; Build top HUD row (Row 3: "SUPERFX 3DGS  [SCENE NAME      ]") into !HUD_ROW_BUF
-    ; Fill 32 tiles in !HUD_ROW_BUF ($0300..$033F)
+    ; Clear 32-tile staging buffer !HUD_ROW_BUF
     rep #$30
     ldx #$0000
 .clr_trow:
-    lda #$2000               ; space
+    lda #$2000
     sta !HUD_ROW_BUF,x
     inx : inx
     cpx.w #64
     bne .clr_trow
 
-    ; Cols 1..13: "SUPERFX 3DGS" in gold ($2040)
-    ldx #$0000
-    ldy #$0002               ; col 1 = byte offset 2
-.wr_pfx:
-    sep #$20
-    lda HudPrefixStr,x
-    beq .wr_name
-    sec : sbc #$20
-    rep #$20
-    and #$003F
-    ora #$2040               ; gold color 2
-    sta !HUD_ROW_BUF,y
-    inx
-    iny : iny
-    bra .wr_pfx
+    ; Cols 1..3: Specimen number "01:" / "02:" in gold ($2040)
+    lda.w #('0'-$20)|$2040
+    sta !HUD_ROW_BUF+2
+    lda !TEL_SCENE
+    inc a
+    clc : adc.w #('0'-$20)
+    ora #$2040
+    sta !HUD_ROW_BUF+4
+    lda.w #(':'-$20)|$2040
+    sta !HUD_ROW_BUF+6
 
-.wr_name:
-    ; Scene name (16 ASCII bytes at $42:(16 + scene*32)) at cols 15..30 in white ($2000)
-    rep #$20
+    ; Cols 5..20: Specimen ASCII name (16 bytes at $42:(16 + scene*32)) in white ($2000)
     lda !TEL_SCENE
     asl : asl : asl : asl : asl
     clc : adc.w #16
-    tax                      ; X = scene name offset in bank $42
-    ldy.w #30                ; col 15 = byte offset 30
+    tax
+    ldy.w #10                ; col 5 = byte offset 10
     lda.w #16
     sta !TMP0
 .name_lp:
@@ -742,7 +745,7 @@ LoadActiveScene:
     sec : sbc #$20
     rep #$20
     and #$003F
-    ora #$2000               ; white color 1
+    ora #$2000
     sta !HUD_ROW_BUF,y
     inx
     iny : iny
@@ -750,7 +753,19 @@ LoadActiveScene:
     bne .name_lp
 .name_done:
 
-    ; DMA 64 bytes of !HUD_ROW_BUF -> BG2 tilemap Row 3 ($7400 + 3*32 = $7460)
+    ; Cols 23..30: 4-digit splat count + " SPL" (e.g. "0768 SPL") in white/gold!
+    rep #$20
+    lda !CUR_NSPLATS
+    ldy.w #46                ; col 23 = byte offset 46
+    jsr WriteDec4
+    lda.w #('S'-$20)|$2040
+    sta !HUD_ROW_BUF+56      ; col 28
+    lda.w #('P'-$20)|$2040
+    sta !HUD_ROW_BUF+58      ; col 29
+    lda.w #('L'-$20)|$2040
+    sta !HUD_ROW_BUF+60      ; col 30
+
+    ; DMA 64 bytes -> BG2 tilemap Row 3 ($7400 + 3*32 = $7460)
     sep #$20
     lda #$80
     sta $2115
@@ -771,7 +786,7 @@ LoadActiveScene:
     rts
 
 ; ============================================================================
-; DrawStaticHud: Viewport frame border (rows 5 & 22) + controls (row 25)
+; DrawStaticHud: 1993 Argonaut/Nintendo CES Tech-Demo Frame, Banner & Controls
 ; ============================================================================
 DrawStaticHud:
     sep #$20
@@ -779,75 +794,124 @@ DrawStaticHud:
     sta $2115
     rep #$20
 
-    ; Top frame bar at row 5, cols 5..26 ($7400 + 5*32 + 5 = $74A5)
+    ; Row 2 ($7400 + 2*32 + 1 = $7441): Gold title banner "SUPER FX2  PROJECT GAUSS  1993"
+    lda #$7441
+    sta $2116
+    ldx #$0000
+.ban_lp:
+    sep #$20
+    lda HudBannerStr,x
+    beq .ban_done
+    sec : sbc #$20
+    rep #$20
+    and #$003F
+    ora #$2040               ; gold color 2
+    sta $2118
+    inx
+    bra .ban_lp
+.ban_done:
+    rep #$20
+
+    ; Top viewport frame bar at row 5, cols 5..26 ($7400 + 5*32 + 5 = $74A5)
     lda #$74A5
     sta $2116
-    lda #$2082               ; corner dot (tile 130)
+    lda #$2084               ; tile 132: top-left gold corner bracket
     sta $2118
     ldx.w #20
-    lda #$2080               ; horiz rule (tile 128)
+    lda #$2080               ; tile 128: top gray rail
 .top_bar:
     sta $2118
     dex
     bne .top_bar
-    lda #$2082
+    lda #$2085               ; tile 133: top-right gold corner bracket
     sta $2118
 
-    ; Bottom frame bar at row 22, cols 5..26 ($7400 + 22*32 + 5 = $76C5)
+    ; Bottom viewport frame bar at row 22, cols 5..26 ($7400 + 22*32 + 5 = $76C5)
     lda #$76C5
     sta $2116
-    lda #$2082
+    lda #$2086               ; tile 134: bottom-left gold corner bracket
     sta $2118
     ldx.w #20
-    lda #$2080
+    lda #$2081               ; tile 129: bottom gray rail
 .bot_bar:
     sta $2118
     dex
     bne .bot_bar
-    lda #$2082
+    lda #$2087               ; tile 135: bottom-right gold corner bracket
     sta $2118
 
-    ; Side vertical bars at rows 6..21, cols 5 and 26
+    ; Side vertical rails at rows 6..21, cols 5 and 26
     ldy.w #6
 .side_lp:
     tya
     asl : asl : asl : asl : asl
     clc : adc #$7405         ; col 5
     sta $2116
-    lda #$2081               ; vert rule (tile 129)
+    lda #$2082               ; tile 130: left gray rail
     sta $2118
     tya
     asl : asl : asl : asl : asl
     clc : adc #$741A         ; col 26
     sta $2116
-    lda #$2081
+    lda #$2083               ; tile 131: right gray rail
     sta $2118
     iny
     cpy.w #22
     bne .side_lp
 
+    ; Subtle 1993 hardware spec badges in left margin (cols 1..4, rows 9, 11, 13, 15)
+    lda #$7521               ; row 9, col 1: "GSU2"
+    ldx #HudSide0 : jsr WriteStaticStrGold
+    lda #$7561               ; row 11, col 1: "21MH"
+    ldx #HudSide1 : jsr WriteStaticStrWhite
+    lda #$75A1               ; row 13, col 1: "M3"
+    ldx #HudSide2 : jsr WriteStaticStrGold
+    lda #$75E1               ; row 15, col 1: "8BPP"
+    ldx #HudSide3 : jsr WriteStaticStrWhite
+
+    ; Right margin CES demo badges (cols 27..30, rows 9, 11, 13, 15)
+    lda #$753B               ; row 9, col 27: "3DGS"
+    ldx #HudSide4 : jsr WriteStaticStrGold
+    lda #$757B               ; row 11, col 27: "Q214"
+    ldx #HudSide5 : jsr WriteStaticStrWhite
+    lda #$75BB               ; row 13, col 27: "PLOT"
+    ldx #HudSide6 : jsr WriteStaticStrGold
+    lda #$75FB               ; row 15, col 27: "CES"
+    ldx #HudSide7 : jsr WriteStaticStrWhite
+
     ; Controls legend at row 25, col 1 ($7400 + 25*32 + 1 = $7721)
     lda #$7721
+    ldx #HudCtrlStr : jsr WriteStaticStrGold
+    rts
+
+; Write null-terminated string at X to VRAM word addr A (gold $2040 / white $2000)
+WriteStaticStrGold:
     sta $2116
-    ldx #$0000
-.ctrl_lp:
+    lda #$2040
+    bra WriteStaticStrCommon
+WriteStaticStrWhite:
+    sta $2116
+    lda #$2000
+WriteStaticStrCommon:
+    sta !TMP0
+.ws_lp:
     sep #$20
-    lda HudCtrlStr,x
-    beq .ctrl_done
+    lda $0000,x
+    beq .ws_done
     sec : sbc #$20
     rep #$20
     and #$003F
-    ora #$2040               ; gold
+    ora !TMP0
     sta $2118
     inx
-    bra .ctrl_lp
-.ctrl_done:
+    bra .ws_lp
+.ws_done:
     rep #$20
     rts
 
 ; ============================================================================
-; BuildHudStatsRow & DmaHudStatsRow: Row 24 live stats
-; "SPL:0768  FPS:12  Y:000 P:+00"
+; BuildHudStatsRow & DmaHudStatsRow: Row 24 live telemetry
+; "FPS:08 Y:000 P:+00 Z:25 GAUS"  (or "PTS " in Point Cloud mode!)
 ; ============================================================================
 BuildHudStatsRow:
     rep #$30
@@ -876,49 +940,62 @@ BuildHudStatsRow:
     bra .tmpl_lp
 
 .fill_nums:
-    ; SPL (4 digits) at col 5 (byte offset 10)
+    ; FPS (2 digits) at col 5 (byte offset 10)
     rep #$20
-    lda !CUR_NSPLATS
-    ldy.w #10
-    jsr WriteDec4
-
-    ; FPS (2 digits) at col 15 (byte offset 30)
     lda !TEL_FPS
-    ldy.w #30
+    ldy.w #10
     jsr WriteDec2
 
-    ; YAW (3 digits) at col 21 (byte offset 42)
+    ; YAW (3 digits) at col 10 (byte offset 20)
     lda !TEL_YAW
-    ldy.w #42
+    ldy.w #20
     jsr WriteDec3
 
-    ; PITCH (sign + 2 digits) at col 27 (byte offset 54)
+    ; PITCH (sign + 2 digits) at col 16 (byte offset 32)
     lda !TEL_PITCH
     bpl .p_pos
     eor #$FFFF : inc a
     pha
     lda.w #('-'-$20)|$2000
-    sta !HUD_ROW_BUF+54
+    sta !HUD_ROW_BUF+32
     pla
     bra .p_num
 .p_pos:
     pha
     lda.w #('+'-$20)|$2000
-    sta !HUD_ROW_BUF+54
+    sta !HUD_ROW_BUF+32
     pla
 .p_num:
-    ldy.w #56
+    ldy.w #34
     jsr WriteDec2
+
+    ; ZOOM (2 digits: cam_dist >> 10, approx 12..26 for 1.5..3.25) at col 22 (byte offset 44)
+    lda !CUR_CAMDIST
+    lsr : lsr : lsr : lsr : lsr : lsr : lsr : lsr : lsr : lsr ; / 1024 (20480 -> 20)
+    ldy.w #44
+    jsr WriteDec2
+
+    ; Mode tag at cols 26..29 (byte offset 52): "GAUS" (gold) or "PTS " (white)
+    lda !RENDER_MODE
+    bne .mode_pts
+    lda.w #('G'-$20)|$2040 : sta !HUD_ROW_BUF+52
+    lda.w #('A'-$20)|$2040 : sta !HUD_ROW_BUF+54
+    lda.w #('U'-$20)|$2040 : sta !HUD_ROW_BUF+56
+    lda.w #('S'-$20)|$2040 : sta !HUD_ROW_BUF+58
+    rts
+.mode_pts:
+    lda.w #('P'-$20)|$2040 : sta !HUD_ROW_BUF+52
+    lda.w #('T'-$20)|$2040 : sta !HUD_ROW_BUF+54
+    lda.w #('S'-$20)|$2040 : sta !HUD_ROW_BUF+56
+    lda.w #(' '-$20)|$2000 : sta !HUD_ROW_BUF+58
     rts
 
-; Write A (unsigned) as 4/3/2 decimal digits into !HUD_ROW_BUF at byte offset Y
 WriteDec4:
     ldx.w #1000 : jsr WriteDigit
 WriteDec3:
     ldx.w #100  : jsr WriteDigit
 WriteDec2:
     ldx.w #10   : jsr WriteDigit
-    ; Units digit in A
     clc : adc.w #('0'-$20)
     ora #$2000
     sta !HUD_ROW_BUF,y
@@ -969,12 +1046,20 @@ DmaHudStatsRow:
 ; ---- Constant Strings & Data ----
 ZeroWord:
     dw $0000
-HudPrefixStr:
-    db "SUPERFX 3DGS", 0
+HudBannerStr:
+    db "SUPER FX2 // 2026 RELICS  1993", 0
 HudStatsTmpl:
-    db "SPL:0000  FPS:00  Y:000 P:+00", 0
+    db "FPS:00 Y:000 P:+00 Z:20       ", 0
 HudCtrlStr:
-    db "DPAD:ORB L/R:ZM X/SEL:SC A:AU", 0
+    db "DPAD:ORB L/R:ZM X:PTS SEL:NEXT", 0
+HudSide0: db "GSU2", 0
+HudSide1: db "21MH", 0
+HudSide2: db " M3 ", 0
+HudSide3: db "8BPP", 0
+HudSide4: db "3DGS", 0
+HudSide5: db "2026", 0
+HudSide6: db "PLOT", 0
+HudSide7: db "1993", 0
 
 ; ============================================================================
 ; Relocatable WRAM Routines (copied to $7E:0200 — runs while SuperFX RON=1!)
@@ -986,7 +1071,7 @@ WramNmiDest:
     rep #$30
     pha
     sep #$20
-    lda $4210                ; Acknowledge NMI while RON=1
+    lda $4210
     rep #$20
     inc !TEL_VBLANKS
     lda #$0001
@@ -996,7 +1081,6 @@ WramNmiDest:
     rti
 
 WramRunGsuDest:
-    ; Launch GSU-2 at $01:8000 by writing R15 ($301E-$301F)
     rep #$20
     lda #$8000
     sta $301E
@@ -1005,14 +1089,13 @@ WramRunGsuDest:
     lda $3030                ; SFR bit 5 ($20) = G (GSU Running)
     and #$20
     bne .wait_gsu
-    ; GSU hit STOP! Release Cart ROM & Cart RAM back to 65C816
     lda #$03                 ; RON=0, RAN=0, HT=00, MD=11
     sta $303A
     rts
 base off
 WramCodeEnd:
 
-; Include 4bpp HUD font (4224 bytes) in Bank $00
+; Include 4bpp HUD font + CES frame tiles (4352 bytes = 136 tiles) in Bank $00
 HudFontData:
     incbin "../out/hud_font.bin"
 
@@ -1029,8 +1112,7 @@ org $028000
 
 ; ============================================================================
 ; Bank $04..$07 (File $20000..$3FFFF = GSU Linear Banks $42..$43): SPLATS.BIN
-; (Patched cleanly at file offset $20000 by build.py so >32KB SPLATS.BIN
-;  never crosses an asar LoROM bank boundary, with full checksum recompute!)
+; (Patched cleanly at file offset $20000 by build.py with checksum recompute!)
 ; ============================================================================
 org $07FFFF
     db $00

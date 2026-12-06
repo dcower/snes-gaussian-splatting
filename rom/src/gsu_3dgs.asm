@@ -49,6 +49,7 @@
 !V_BX_OFF    = $0042
 !V_QUAD_CNT  = $0044
 !V_REM       = $0046
+!V_RMODE     = $0048    ; 0 = Full Gaussian Blend, 1 = Splat-Center Point Cloud
 !V_BAYER_DUP = $0050    ; 32 bytes ($0050..$006F): 4 rows x 8 bytes
 
 !BUCKET_HEAD = $0200    ; 256 x u16 ($0200..$03FF)
@@ -441,6 +442,27 @@ GsuRasterize:
     from r5 : hib
     color
 
+    ; Check V_RMODE: 0 = Full Gaussian Blend, 1 = Splat-Center 2x2 Point Cloud
+    lms r0, (!V_RMODE)
+    moves r0, r0
+    beq .full_gauss
+    nop
+    from r4 : lob : ibt r3, #16 : sub r3
+    bmi .pt_done : nop
+    move r1, r0
+    iwt r3, #159 : from r1 : cmp r3 : bge .pt_done : nop
+    from r4 : hib : ibt r3, #16 : sub r3
+    bmi .pt_done : nop
+    move r2, r0
+    iwt r3, #127 : from r2 : cmp r3 : bge .pt_done : nop
+    plot : plot
+    dec r1 : dec r1 : inc r2
+    plot : plot
+.pt_done:
+    iwt r15, #.splat_done
+    nop
+
+.full_gauss:
     ; Extract r_px -> R8, opacity_q6 -> R7, ox -> V_OX, oy -> V_OY
     from r5 : to r8 : lob   ; R8 = r_px (1..15)
     from r6 : to r7 : lob   ; R7 = opacity_q6 (4..64)
