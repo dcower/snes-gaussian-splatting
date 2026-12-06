@@ -70,3 +70,8 @@ uv run --with pillow --with numpy snes-superfx-3dgs/rom/verify_rom.py
 # Re-record bsnes GIFs into snes-superfx-3dgs/rom/out/gifs/
 uv run --with pillow --with numpy snes-superfx-3dgs/rom/make_gifs.py
 ```
+
+
+## Disclaimer
+
+Independent research and hobby project. Not affiliated with or endorsed by Nintendo or Apple. SNES, Super FX, Mario, and Link are trademarks of Nintendo; Apple Vision Pro is a trademark of Apple Inc.
