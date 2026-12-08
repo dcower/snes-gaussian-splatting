@@ -1,3 +1,12 @@
+> [!IMPORTANT]
+> **This repository has moved to [](https://github.com/dcower/anachronisms)!**
+>
+> - **Live Interactive Demo:** [https://dcower.com/anachronisms/snes/gaussian-splats/](https://dcower.com/anachronisms/snes/gaussian-splats/)
+> - **Updated Source & ROMs:** [https://github.com/dcower/anachronisms/tree/main/snes/gaussian-splats](https://github.com/dcower/anachronisms/tree/main/snes/gaussian-splats)
+> - **All 17 Retro-ML Exhibits:** [https://dcower.com/anachronisms/](https://dcower.com/anachronisms/)
+>
+> This standalone repo is kept only as a redirect for older links.
+
 # SUPER FX² // 2026 RELICS — 3D Gaussian Splatting on a 1993 SNES
 
 **[Try the interactive SuperFX demo in your browser →](https://dcower.github.io/snes-gaussian-splatting/)**
