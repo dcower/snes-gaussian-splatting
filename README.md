@@ -3,7 +3,7 @@
 >
 > - **Live Interactive Demo:** [https://dcower.com/anachronisms/snes/gaussian-splats/](https://dcower.com/anachronisms/snes/gaussian-splats/)
 > - **Updated Source & ROMs:** [https://github.com/dcower/anachronisms/tree/main/snes/gaussian-splats](https://github.com/dcower/anachronisms/tree/main/snes/gaussian-splats)
-> - **All 17 Retro-ML Exhibits:** [https://dcower.com/anachronisms/](https://dcower.com/anachronisms/)
+> - **All Retro-ML Exhibits:** [https://dcower.com/anachronisms/](https://dcower.com/anachronisms/)
 >
 > This standalone repo is kept only as a redirect for older links.
 
