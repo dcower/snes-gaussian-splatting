@@ -1,5 +1,5 @@
 > [!IMPORTANT]
-> **This repository has moved to [](https://github.com/dcower/anachronisms)!**
+> **This repository has moved to [`dcower/anachronisms`](https://github.com/dcower/anachronisms)!**
 >
 > - **Live Interactive Demo:** [https://dcower.com/anachronisms/snes/gaussian-splats/](https://dcower.com/anachronisms/snes/gaussian-splats/)
 > - **Updated Source & ROMs:** [https://github.com/dcower/anachronisms/tree/main/snes/gaussian-splats](https://github.com/dcower/anachronisms/tree/main/snes/gaussian-splats)
